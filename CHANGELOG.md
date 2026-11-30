@@ -28,6 +28,8 @@ All notable changes to Qell. Versions follow [Semantic Versioning](https://semve
 
 - The terminal's grid was briefly made 1,447 columns wide on the first
   frame.
+- Source Control's text follows the editor's font size, like the rest of
+  the window.
 
 ## [0.1.0] — unreleased
 
