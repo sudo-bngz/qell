@@ -36,6 +36,12 @@ merges and tags. Click a commit to list its files, a file to open its diff
 (read-only, with syntax colours; `F7` / `Shift+F7` jump between changes).
 Right-click a commit to copy its hash or message.
 
+The Graph has a pane of its own at the bottom of the view, so it's always
+in sight: drag the line above it to give it more or less room, or click
+**▾ GRAPH** to fold it away. Click a repository's name to fold its changes
+to one line (*3 changes*); long change lists show their first files and
+**… 25 more**.
+
 ## Blame
 
 `Ctrl/⌘+Alt+B` (*View → Git Blame*) adds a column beside the line numbers:
