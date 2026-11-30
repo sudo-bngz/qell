@@ -109,6 +109,19 @@ impl ScmState {
     }
 }
 
+thread_local! {
+    /// The editor's font size over the default, set each frame: the view's
+    /// text and rows follow the editor's size (and its zoom).
+    static SCALE: std::cell::Cell<f32> = const { std::cell::Cell::new(1.0) };
+}
+
+const DEFAULT_FONT_SIZE: f32 = 14.0;
+
+/// A size of this view, as it would be with the default font size.
+fn px(size: f32) -> f32 {
+    size * SCALE.get()
+}
+
 fn stage(app: &mut QellApp, repo: &Path, paths: Vec<PathBuf>) {
     let root = app.root.clone();
     app.scm.spawn(&root, repo, JobKind::Stage, move |dir| {
@@ -144,10 +157,10 @@ fn repo_name(app: &QellApp, rel: &Path) -> String {
 fn section_header(ui: &mut egui::Ui, title: &str, count: usize, action: (char, &str), dim: Color32, enabled: bool) -> bool {
     let mut clicked = false;
     ui.horizontal(|ui| {
-        ui.label(RichText::new(title).size(11.0).strong().color(dim));
-        ui.label(RichText::new(count.to_string()).size(11.0).color(dim));
+        ui.label(RichText::new(title).size(px(11.0)).strong().color(dim));
+        ui.label(RichText::new(count.to_string()).size(px(11.0)).color(dim));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let b = egui::Button::new(RichText::new(action.0.to_string()).font(icons::font(13.0)).color(dim)).frame(false);
+            let b = egui::Button::new(RichText::new(action.0.to_string()).font(icons::font(px(13.0))).color(dim)).frame(false);
             clicked = ui.add_enabled(enabled, b).on_hover_text(action.1).on_hover_cursor(CursorIcon::PointingHand).clicked();
         });
     });
@@ -188,7 +201,11 @@ fn file_row(
             job.append(
                 &dir,
                 6.0,
-                egui::TextFormat { font_id: egui::FontId::proportional(11.0), color: app.palette.text_dim, ..Default::default() },
+                egui::TextFormat {
+                    font_id: egui::FontId::proportional(px(11.0)),
+                    color: app.palette.text_dim,
+                    ..Default::default()
+                },
             );
         }
         let row = ui.add(egui::Label::new(job).sense(egui::Sense::click()).truncate());
@@ -198,9 +215,10 @@ fn file_row(
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.add_space(4.0);
-            ui.label(RichText::new(status.badge()).size(12.0).color(color));
-            let b = egui::Button::new(RichText::new(action.0.to_string()).font(icons::font(13.0)).color(app.palette.text_dim))
-                .frame(false);
+            ui.label(RichText::new(status.badge()).size(px(12.0)).color(color));
+            let b =
+                egui::Button::new(RichText::new(action.0.to_string()).font(icons::font(px(13.0))).color(app.palette.text_dim))
+                    .frame(false);
             if ui.add_enabled(enabled, b).on_hover_text(action.1).on_hover_cursor(CursorIcon::PointingHand).clicked() {
                 out = Some(RowAction::Toggle);
             }
@@ -210,14 +228,16 @@ fn file_row(
 }
 
 pub fn show_contents(app: &mut QellApp, ui: &mut egui::Ui) {
+    SCALE.set(app.font_size / DEFAULT_FONT_SIZE);
     let dim = app.palette.text_dim;
     app.scm.typing = false;
     app.scm.poll_graphs();
 
     ui.horizontal(|ui| {
-        ui.label(RichText::new("SOURCE CONTROL").size(11.0).color(dim));
+        ui.label(RichText::new("SOURCE CONTROL").size(px(11.0)).color(dim));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let b = egui::Button::new(RichText::new(icons::REFRESH.to_string()).font(icons::font(13.0)).color(dim)).frame(false);
+            let b =
+                egui::Button::new(RichText::new(icons::REFRESH.to_string()).font(icons::font(px(13.0))).color(dim)).frame(false);
             if ui.add(b).on_hover_text("Refresh").on_hover_cursor(CursorIcon::PointingHand).clicked() {
                 app.git.refresh();
                 app.scm.graphs.clear();
@@ -258,17 +278,17 @@ fn show_repo(app: &mut QellApp, ui: &mut egui::Ui, rel: &Path, st: &RepoStatus) 
     let branch = st.branch.clone().unwrap_or_else(|| "detached".into());
 
     ui.horizontal(|ui| {
-        ui.label(RichText::new(icons::SOURCE_CONTROL.to_string()).font(icons::font(13.0)).color(dim));
-        ui.label(RichText::new(repo_name(app, rel)).size(13.0).strong());
+        ui.label(RichText::new(icons::SOURCE_CONTROL.to_string()).font(icons::font(px(13.0))).color(dim));
+        ui.label(RichText::new(repo_name(app, rel)).size(px(13.0)).strong());
         let b = ui
-            .add(egui::Label::new(RichText::new(format!("{branch} ▾")).size(12.0).color(dim)).sense(egui::Sense::click()))
+            .add(egui::Label::new(RichText::new(format!("{branch} ▾")).size(px(12.0)).color(dim)).sense(egui::Sense::click()))
             .on_hover_text("Switch branch")
             .on_hover_cursor(CursorIcon::PointingHand);
         if b.clicked() {
             app.pick_git_in(rel.to_path_buf(), crate::app::PaletteMode::Branches);
         }
         if busy {
-            ui.add(egui::Spinner::new().size(12.0));
+            ui.add(egui::Spinner::new().size(px(12.0)));
         }
     });
 
@@ -280,6 +300,7 @@ fn show_repo(app: &mut QellApp, ui: &mut egui::Ui, rel: &Path, st: &RepoStatus) 
     let resp = egui::TextEdit::multiline(message)
         .id(id)
         .hint_text(format!("Message (Ctrl+Enter to commit on \"{branch}\")"))
+        .font(egui::FontId::proportional(px(13.0)))
         .desired_rows(2)
         .desired_width(f32::INFINITY)
         .show(ui)
@@ -299,16 +320,16 @@ fn show_repo(app: &mut QellApp, ui: &mut egui::Ui, rel: &Path, st: &RepoStatus) 
     label.append(
         &icons::CHECK.to_string(),
         0.0,
-        egui::TextFormat { font_id: icons::font(13.0), color: white, ..Default::default() },
+        egui::TextFormat { font_id: icons::font(px(13.0)), color: white, ..Default::default() },
     );
     label.append(
         "Commit",
         6.0,
-        egui::TextFormat { font_id: egui::FontId::proportional(13.0), color: white, ..Default::default() },
+        egui::TextFormat { font_id: egui::FontId::proportional(px(13.0)), color: white, ..Default::default() },
     );
     let button = egui::Button::new(label)
         .fill(if can_commit { app.palette.accent } else { app.palette.hover })
-        .min_size(egui::vec2(ui.available_width(), 26.0));
+        .min_size(egui::vec2(ui.available_width(), px(26.0)));
     let why = if staged.is_empty() {
         "Stage changes first (+)"
     } else if !has_message {
@@ -354,7 +375,7 @@ fn show_repo(app: &mut QellApp, ui: &mut egui::Ui, rel: &Path, st: &RepoStatus) 
         }
     }
     if unstaged.is_empty() && staged.is_empty() {
-        ui.label(RichText::new("No changes.").size(12.0).color(dim));
+        ui.label(RichText::new("No changes.").size(px(12.0)).color(dim));
     }
     show_stashes(app, ui, rel, busy, !(staged.is_empty() && unstaged.is_empty()));
 
@@ -388,13 +409,13 @@ fn show_stashes(app: &mut QellApp, ui: &mut egui::Ui, rel: &Path, busy: bool, ha
     ui.horizontal(|ui| {
         let arrow = if open { icons::CHEVRON_DOWN } else { icons::CHEVRON_RIGHT };
         let h = ui.add(
-            egui::Label::new(RichText::new(arrow.to_string()).font(icons::font(11.0)).color(dim)).sense(egui::Sense::click()),
+            egui::Label::new(RichText::new(arrow.to_string()).font(icons::font(px(11.0))).color(dim)).sense(egui::Sense::click()),
         );
-        let t = ui.add(egui::Label::new(RichText::new("STASHES").size(11.0).strong().color(dim)).sense(egui::Sense::click()));
-        ui.label(RichText::new(stashes.len().to_string()).size(11.0).color(dim));
+        let t = ui.add(egui::Label::new(RichText::new("STASHES").size(px(11.0)).strong().color(dim)).sense(egui::Sense::click()));
+        ui.label(RichText::new(stashes.len().to_string()).size(px(11.0)).color(dim));
         toggle = h.clicked() || t.on_hover_cursor(CursorIcon::PointingHand).clicked();
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let b = egui::Button::new(RichText::new(icons::ADD.to_string()).font(icons::font(13.0)).color(dim)).frame(false);
+            let b = egui::Button::new(RichText::new(icons::ADD.to_string()).font(icons::font(px(13.0))).color(dim)).frame(false);
             stash_now = ui
                 .add_enabled(!busy && has_changes, b)
                 .on_hover_text("Stash the changes")
@@ -417,7 +438,7 @@ fn show_stashes(app: &mut QellApp, ui: &mut egui::Ui, rel: &Path, busy: bool, ha
         return;
     }
     if stashes.is_empty() {
-        ui.label(RichText::new("No stashes.").size(12.0).color(dim));
+        ui.label(RichText::new("No stashes.").size(px(12.0)).color(dim));
         return;
     }
     let now = std::time::SystemTime::now();
@@ -427,10 +448,10 @@ fn show_stashes(app: &mut QellApp, ui: &mut egui::Ui, rel: &Path, busy: bool, ha
             ui.add_space(14.0);
             let when = std::time::UNIX_EPOCH + std::time::Duration::from_secs(s.time.max(0) as u64);
             let text = crate::gitops::short_stash(&s.message);
-            ui.label(RichText::new(&text).size(12.0)).on_hover_text(format!("{}\n{}", s.reference(), s.message));
-            ui.label(RichText::new(super::sidebar::ago(when, now)).size(11.0).color(dim));
+            ui.label(RichText::new(&text).size(px(12.0))).on_hover_text(format!("{}\n{}", s.reference(), s.message));
+            ui.label(RichText::new(super::sidebar::ago(when, now)).size(px(11.0)).color(dim));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let small = |t: &str| egui::Button::new(RichText::new(t).size(11.0).color(dim)).frame(false);
+                let small = |t: &str| egui::Button::new(RichText::new(t).size(px(11.0)).color(dim)).frame(false);
                 if ui.add_enabled(!busy, small("Drop")).on_hover_text("Delete this stash").clicked() {
                     action = Some((s.clone(), StashAction::Drop));
                 }
@@ -596,18 +617,18 @@ fn ref_badges(job: &mut egui::text::LayoutJob, refs: &[String], accent: Color32,
         } else {
             (icons::SOURCE_CONTROL, r.as_str(), dim)
         };
-        job.append(&icon.to_string(), 0.0, egui::TextFormat { font_id: icons::font(11.0), color, ..Default::default() });
+        job.append(&icon.to_string(), 0.0, egui::TextFormat { font_id: icons::font(px(11.0)), color, ..Default::default() });
         job.append(
             name,
             2.0,
             egui::TextFormat {
-                font_id: egui::FontId::proportional(11.0),
+                font_id: egui::FontId::proportional(px(11.0)),
                 color,
                 background: Color32::TRANSPARENT,
                 ..Default::default()
             },
         );
-        job.append(" ", 0.0, egui::TextFormat { font_id: egui::FontId::proportional(11.0), ..Default::default() });
+        job.append(" ", 0.0, egui::TextFormat { font_id: egui::FontId::proportional(px(11.0)), ..Default::default() });
     }
 }
 
@@ -624,22 +645,22 @@ fn show_graph(app: &mut QellApp, ui: &mut egui::Ui, repos: &[(PathBuf, RepoStatu
     ui.add_space(6.0);
     let mut refresh = false;
     ui.horizontal(|ui| {
-        ui.label(RichText::new("GRAPH").size(11.0).strong().color(dim));
+        ui.label(RichText::new("GRAPH").size(px(11.0)).strong().color(dim));
         if repos.len() > 1 {
-            egui::ComboBox::from_id_salt("graph_repo").selected_text(RichText::new(repo_name(app, &repo)).size(11.0)).show_ui(
-                ui,
-                |ui| {
+            egui::ComboBox::from_id_salt("graph_repo")
+                .selected_text(RichText::new(repo_name(app, &repo)).size(px(11.0)))
+                .show_ui(ui, |ui| {
                     for (r, _) in repos {
                         let name = repo_name(app, r);
                         if ui.selectable_label(*r == repo, name).clicked() {
                             app.scm.graph_repo = Some(r.clone());
                         }
                     }
-                },
-            );
+                });
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let b = egui::Button::new(RichText::new(icons::REFRESH.to_string()).font(icons::font(12.0)).color(dim)).frame(false);
+            let b =
+                egui::Button::new(RichText::new(icons::REFRESH.to_string()).font(icons::font(px(12.0))).color(dim)).frame(false);
             refresh = ui.add(b).on_hover_text("Reload history").on_hover_cursor(CursorIcon::PointingHand).clicked();
         });
     });
@@ -657,12 +678,12 @@ fn show_graph(app: &mut QellApp, ui: &mut egui::Ui, repos: &[(PathBuf, RepoStatu
         } else {
             e.as_str()
         };
-        ui.label(RichText::new(msg).size(12.0).color(dim));
+        ui.label(RichText::new(msg).size(px(12.0)).color(dim));
         return;
     }
     if g.commits.is_empty() {
         if g.loading {
-            ui.add(egui::Spinner::new().size(14.0));
+            ui.add(egui::Spinner::new().size(px(14.0)));
         }
         return;
     }
@@ -681,7 +702,7 @@ fn show_graph(app: &mut QellApp, ui: &mut egui::Ui, repos: &[(PathBuf, RepoStatu
     ui.spacing_mut().item_spacing.y = 0.0;
     for (c, row) in g.commits.iter().zip(&g.rows) {
         let expanded = app.scm.expanded.contains(&c.hash);
-        let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), GRAPH_ROW), egui::Sense::click());
+        let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), px(GRAPH_ROW)), egui::Sense::click());
         if ui.is_rect_visible(rect) {
             let p = ui.painter_at(rect);
             let row_bg = if resp.hovered() || expanded { hover_bg } else { bg };
@@ -704,7 +725,7 @@ fn show_graph(app: &mut QellApp, ui: &mut egui::Ui, repos: &[(PathBuf, RepoStatu
             job.append(
                 &c.subject,
                 0.0,
-                egui::TextFormat { font_id: egui::FontId::proportional(12.5), color: text, ..Default::default() },
+                egui::TextFormat { font_id: egui::FontId::proportional(px(12.5)), color: text, ..Default::default() },
             );
             job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - graph_w - 4.0);
             let galley = ui.fonts_mut(|f| f.layout_job(job));
@@ -718,9 +739,9 @@ fn show_graph(app: &mut QellApp, ui: &mut egui::Ui, repos: &[(PathBuf, RepoStatu
             ui.label(RichText::new(&c.subject).strong());
             ui.label(RichText::new(format!("{} · {} · {}", c.short_hash(), c.author, time_ago(c.time))).color(dim));
             if !c.refs.is_empty() {
-                ui.label(RichText::new(c.refs.join(", ")).size(11.0).color(dim));
+                ui.label(RichText::new(c.refs.join(", ")).size(px(11.0)).color(dim));
             }
-            ui.label(RichText::new(files_note).size(11.0).color(dim));
+            ui.label(RichText::new(files_note).size(px(11.0)).color(dim));
         });
         resp.context_menu(|ui| {
             if ui.button("Copy Commit Hash").clicked() {
@@ -749,7 +770,7 @@ fn show_graph(app: &mut QellApp, ui: &mut egui::Ui, repos: &[(PathBuf, RepoStatu
             None => vec![Err("Loading…")],
         };
         for item in rows {
-            let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), GRAPH_ROW), egui::Sense::click());
+            let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), px(GRAPH_ROW)), egui::Sense::click());
             if !ui.is_rect_visible(rect) {
                 continue;
             }
@@ -780,7 +801,7 @@ fn show_graph(app: &mut QellApp, ui: &mut egui::Ui, repos: &[(PathBuf, RepoStatu
                         job.append(
                             &dir,
                             6.0,
-                            egui::TextFormat { font_id: egui::FontId::proportional(11.0), color: dim, ..Default::default() },
+                            egui::TextFormat { font_id: egui::FontId::proportional(px(11.0)), color: dim, ..Default::default() },
                         );
                     }
                     job.wrap = egui::text::TextWrapping::truncate_at_width(rect.right() - x0 - 22.0);
@@ -790,7 +811,7 @@ fn show_graph(app: &mut QellApp, ui: &mut egui::Ui, repos: &[(PathBuf, RepoStatu
                         rect.right_center() - egui::vec2(8.0, 0.0),
                         egui::Align2::RIGHT_CENTER,
                         f.status.badge(),
-                        egui::FontId::proportional(12.0),
+                        egui::FontId::proportional(px(12.0)),
                         color,
                     );
                     let resp = resp.on_hover_cursor(CursorIcon::PointingHand).on_hover_text(match &f.old_path {
@@ -806,7 +827,7 @@ fn show_graph(app: &mut QellApp, ui: &mut egui::Ui, repos: &[(PathBuf, RepoStatu
                         egui::pos2(x0, rect.center().y),
                         egui::Align2::LEFT_CENTER,
                         msg,
-                        egui::FontId::proportional(12.0),
+                        egui::FontId::proportional(px(12.0)),
                         dim,
                     );
                 }
