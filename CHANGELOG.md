@@ -21,6 +21,10 @@ All notable changes to Qell. Versions follow [Semantic Versioning](https://semve
 
 ### Changed
 
+- **Source Control** keeps the Graph in a pane of its own below the
+  changes, with a divider to drag, and folds: click ▾ GRAPH to fold it, a
+  repository's name to fold its changes. Change lists longer than nine
+  files show the first eight and "… N more".
 - Release builds keep their function names, so a `sample` or a crash
   report says where things happened.
 

@@ -50,6 +50,14 @@ pub struct ScmState {
     rx: Receiver<JobResult>,
     /// Repository whose history the Graph shows (picked by the user).
     pub graph_repo: Option<PathBuf>,
+    /// The Graph folded down to its header.
+    pub graph_folded: bool,
+    /// The Graph's height, once its divider has been dragged.
+    pub graph_height: Option<f32>,
+    /// Repositories folded down to their header.
+    pub folded: HashSet<PathBuf>,
+    /// Change lists shown whole: (repository, staged).
+    pub show_all: HashSet<(PathBuf, bool)>,
     /// Commits expanded in the graph to list their files.
     expanded: HashSet<String>,
     /// Files changed by each expanded commit, by hash.
@@ -74,6 +82,10 @@ impl Default for ScmState {
             tx,
             rx,
             graph_repo: None,
+            graph_folded: false,
+            graph_height: None,
+            folded: HashSet::new(),
+            show_all: HashSet::new(),
             expanded: HashSet::new(),
             commit_files: HashMap::new(),
             graphs: HashMap::new(),
@@ -260,26 +272,67 @@ pub fn show_contents(app: &mut QellApp, ui: &mut egui::Ui) {
         .filter(|(root, st)| ws.repos.len() == 1 || !st.changes.is_empty() || Some(root) == active.as_ref())
         .collect();
 
-    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-        if repos.is_empty() {
-            ui.label(RichText::new(format!("No changes in {} repositories.", ws.repos.len())).color(dim));
-        }
-        for (rel, st) in repos {
-            show_repo(app, ui, rel, st);
-            ui.add_space(10.0);
-        }
-        show_graph(app, ui, &ws.repos);
+    // Changes above, the Graph below in a pane of its own, with a divider
+    // to drag between them; folded, the Graph is just its header.
+    let total = ui.available_height();
+    let header = px(24.0);
+    let graph_h = if app.scm.graph_folded {
+        header
+    } else {
+        let max = (total - px(140.0)).max(header + px(60.0));
+        app.scm.graph_height.unwrap_or(total * 0.45).clamp((header + px(60.0)).min(max), max)
+    };
+    let changes_h = (total - graph_h - DIVIDER).max(0.0);
+    let width = ui.available_width();
+    ui.allocate_ui(egui::vec2(width, changes_h), |ui| {
+        ui.set_min_height(changes_h);
+        egui::ScrollArea::vertical().id_salt("scm-changes").auto_shrink([false, false]).max_height(changes_h).show(ui, |ui| {
+            if repos.is_empty() {
+                ui.label(RichText::new(format!("No changes in {} repositories.", ws.repos.len())).color(dim));
+            }
+            for (rel, st) in repos {
+                show_repo(app, ui, rel, st);
+                ui.add_space(10.0);
+            }
+        });
     });
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, DIVIDER), egui::Sense::drag());
+    let line = if resp.hovered() || resp.dragged() { app.palette.accent } else { app.palette.border };
+    ui.painter().hline(rect.x_range(), rect.center().y, egui::Stroke::new(1.0_f32, line));
+    if !app.scm.graph_folded {
+        let resp = resp.on_hover_cursor(CursorIcon::ResizeVertical);
+        if resp.dragged() {
+            app.scm.graph_height = Some(graph_h - resp.drag_delta().y);
+        }
+    }
+    ui.allocate_ui(egui::vec2(width, graph_h), |ui| show_graph(app, ui, &ws.repos));
 }
+
+/// The divider between the changes and the Graph.
+const DIVIDER: f32 = 7.0;
+
+/// Longer change lists show this many files, and a line for the rest.
+const SHORT_LIST: usize = 8;
 
 fn show_repo(app: &mut QellApp, ui: &mut egui::Ui, rel: &Path, st: &RepoStatus) {
     let dim = app.palette.text_dim;
     let busy = app.scm.busy.contains(rel);
     let branch = st.branch.clone().unwrap_or_else(|| "detached".into());
 
+    let folded = app.scm.folded.contains(rel);
+    let mut fold = false;
     ui.horizontal(|ui| {
+        let chevron = if folded { "▸" } else { "▾" };
+        let t = ui
+            .add(egui::Label::new(RichText::new(chevron).size(px(12.0)).color(dim)).sense(egui::Sense::click()))
+            .on_hover_text(if folded { "Show the changes" } else { "Fold this repository" })
+            .on_hover_cursor(CursorIcon::PointingHand);
+        fold |= t.clicked();
         ui.label(RichText::new(icons::SOURCE_CONTROL.to_string()).font(icons::font(px(13.0))).color(dim));
-        ui.label(RichText::new(repo_name(app, rel)).size(px(13.0)).strong());
+        let name = ui
+            .add(egui::Label::new(RichText::new(repo_name(app, rel)).size(px(13.0)).strong()).sense(egui::Sense::click()))
+            .on_hover_cursor(CursorIcon::PointingHand);
+        fold |= name.clicked();
         let b = ui
             .add(egui::Label::new(RichText::new(format!("{branch} ▾")).size(px(12.0)).color(dim)).sense(egui::Sense::click()))
             .on_hover_text("Switch branch")
@@ -290,7 +343,17 @@ fn show_repo(app: &mut QellApp, ui: &mut egui::Ui, rel: &Path, st: &RepoStatus) 
         if busy {
             ui.add(egui::Spinner::new().size(px(12.0)));
         }
+        if folded && !st.changes.is_empty() {
+            let n = st.changes.len();
+            ui.label(RichText::new(format!("{n} change{}", if n == 1 { "" } else { "s" })).size(px(11.0)).color(dim));
+        }
     });
+    if fold && !app.scm.folded.remove(rel) {
+        app.scm.folded.insert(rel.to_path_buf());
+    }
+    if folded {
+        return;
+    }
 
     // Commit box.
     let staged: Vec<(PathBuf, FileStatus)> = st.staged().map(|(p, s)| (p.to_path_buf(), s)).collect();
@@ -352,13 +415,14 @@ fn show_repo(app: &mut QellApp, ui: &mut egui::Ui, rel: &Path, st: &RepoStatus) 
         if section_header(ui, "STAGED CHANGES", staged.len(), (icons::REMOVE, "Unstage all"), dim, !busy) {
             to_unstage.extend(staged.iter().map(|(p, _)| p.clone()));
         }
-        for (p, s) in &staged {
+        for (p, s) in shown(app, rel, true, &staged) {
             match file_row(ui, app, p, *s, (icons::REMOVE, "Unstage"), !busy) {
                 Some(RowAction::Toggle) => to_unstage.push(p.clone()),
                 Some(RowAction::Open) => to_open = Some((p.clone(), *s)),
                 None => {}
             }
         }
+        more_line(app, ui, rel, true, staged.len());
         ui.add_space(4.0);
     }
     // An empty "Changes" section only says something when nothing is staged.
@@ -367,13 +431,14 @@ fn show_repo(app: &mut QellApp, ui: &mut egui::Ui, rel: &Path, st: &RepoStatus) 
     {
         to_stage.extend(unstaged.iter().map(|(p, _)| p.clone()));
     }
-    for (p, s) in &unstaged {
+    for (p, s) in shown(app, rel, false, &unstaged) {
         match file_row(ui, app, p, *s, (icons::ADD, "Stage"), !busy) {
             Some(RowAction::Toggle) => to_stage.push(p.clone()),
             Some(RowAction::Open) => to_open = Some((p.clone(), *s)),
             None => {}
         }
     }
+    more_line(app, ui, rel, false, unstaged.len());
     if unstaged.is_empty() && staged.is_empty() {
         ui.label(RichText::new("No changes.").size(px(12.0)).color(dim));
     }
@@ -391,6 +456,32 @@ fn show_repo(app: &mut QellApp, ui: &mut egui::Ui, rel: &Path, st: &RepoStatus) 
         } else {
             app.open_file(app.root.join(rel).join(p));
         }
+    }
+}
+
+/// The files of a change list to show: all of them, or the first few of
+/// a long one until "more" is clicked.
+fn shown<'a>(app: &QellApp, rel: &Path, staged: bool, list: &'a [(PathBuf, FileStatus)]) -> &'a [(PathBuf, FileStatus)] {
+    if list.len() <= SHORT_LIST + 1 || app.scm.show_all.contains(&(rel.to_path_buf(), staged)) {
+        list
+    } else {
+        &list[..SHORT_LIST]
+    }
+}
+
+/// Under a long change list: "… 25 more", or "Show fewer" once open.
+fn more_line(app: &mut QellApp, ui: &mut egui::Ui, rel: &Path, staged: bool, len: usize) {
+    if len <= SHORT_LIST + 1 {
+        return;
+    }
+    let key = (rel.to_path_buf(), staged);
+    let open = app.scm.show_all.contains(&key);
+    let text = if open { "Show fewer".to_string() } else { format!("… {} more", len - SHORT_LIST) };
+    let r = ui
+        .add(egui::Label::new(RichText::new(text).size(px(12.0)).color(app.palette.text_dim)).sense(egui::Sense::click()))
+        .on_hover_cursor(CursorIcon::PointingHand);
+    if r.clicked() && !app.scm.show_all.remove(&key) {
+        app.scm.show_all.insert(key);
     }
 }
 
@@ -642,10 +733,19 @@ fn show_graph(app: &mut QellApp, ui: &mut egui::Ui, repos: &[(PathBuf, RepoStatu
     let repo = picked.or_else(|| app.active_repo().map(|(r, _)| r.to_path_buf())).unwrap_or_else(|| repos[0].0.clone());
     let Some(st) = repos.iter().find(|(p, _)| *p == repo).map(|(_, s)| s) else { return };
 
-    ui.add_space(6.0);
     let mut refresh = false;
     ui.horizontal(|ui| {
-        ui.label(RichText::new("GRAPH").size(px(11.0)).strong().color(dim));
+        let chevron = if app.scm.graph_folded { "▸" } else { "▾" };
+        let t = ui
+            .add(
+                egui::Label::new(RichText::new(format!("{chevron} GRAPH")).size(px(11.0)).strong().color(dim))
+                    .sense(egui::Sense::click()),
+            )
+            .on_hover_text(if app.scm.graph_folded { "Show the history" } else { "Fold the history" })
+            .on_hover_cursor(CursorIcon::PointingHand);
+        if t.clicked() {
+            app.scm.graph_folded = !app.scm.graph_folded;
+        }
         if repos.len() > 1 {
             egui::ComboBox::from_id_salt("graph_repo")
                 .selected_text(RichText::new(repo_name(app, &repo)).size(px(11.0)))
@@ -667,173 +767,182 @@ fn show_graph(app: &mut QellApp, ui: &mut egui::Ui, repos: &[(PathBuf, RepoStatu
     if refresh {
         app.scm.graphs.remove(&repo);
     }
+    if app.scm.graph_folded {
+        return;
+    }
     let root = app.root.clone();
     let ctx = ui.ctx().clone();
     app.scm.ensure_graph(&root, &repo, graph_key(st), &ctx);
 
-    let Some(g) = app.scm.graphs.get(&repo) else { return };
-    if let Some(e) = &g.error {
-        let msg = if e.contains("does not have any commits") || e.contains("unknown revision") {
-            "No commits yet."
-        } else {
-            e.as_str()
-        };
-        ui.label(RichText::new(msg).size(px(12.0)).color(dim));
-        return;
-    }
-    if g.commits.is_empty() {
-        if g.loading {
-            ui.add(egui::Spinner::new().size(px(14.0)));
-        }
-        return;
-    }
-
-    let accent = app.palette.accent;
-    let text = app.palette.text;
-    let bg = app.palette.panel_bg;
-    let hover_bg = app.palette.hover;
-    let head_hash =
-        g.commits.iter().find(|c| c.refs.iter().any(|r| r == "HEAD" || r.starts_with("HEAD -> "))).map(|c| c.hash.clone());
-    let lanes = g.rows.iter().map(|r| r.width).max().unwrap_or(1).min(MAX_LANES + 1);
-    let graph_w = 10.0 + lanes as f32 * LANE_W;
     let mut toggle: Option<qell_git::graph::Commit> = None;
     let mut open: Option<(qell_git::graph::Commit, qell_git::graph::ChangedFile)> = None;
     let mut copy: Option<(String, &'static str)> = None;
-    ui.spacing_mut().item_spacing.y = 0.0;
-    for (c, row) in g.commits.iter().zip(&g.rows) {
-        let expanded = app.scm.expanded.contains(&c.hash);
-        let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), px(GRAPH_ROW)), egui::Sense::click());
-        if ui.is_rect_visible(rect) {
-            let p = ui.painter_at(rect);
-            let row_bg = if resp.hovered() || expanded { hover_bg } else { bg };
-            if row_bg != bg {
-                p.rect_filled(rect, 0.0, row_bg);
-            }
-            if expanded {
-                p.rect_stroke(
-                    rect.shrink(0.5),
-                    2.0,
-                    egui::Stroke::new(1.0_f32, accent.gamma_multiply(0.7)),
-                    egui::StrokeKind::Inside,
-                );
-            }
-            let is_head = head_hash.as_deref() == Some(c.hash.as_str());
-            paint_graph_row(&p, rect, row, c.parents.len() > 1, is_head, row_bg);
-
-            let mut job = egui::text::LayoutJob::default();
-            ref_badges(&mut job, &c.refs, accent, dim);
-            job.append(
-                &c.subject,
-                0.0,
-                egui::TextFormat { font_id: egui::FontId::proportional(px(12.5)), color: text, ..Default::default() },
-            );
-            job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - graph_w - 4.0);
-            let galley = ui.fonts_mut(|f| f.layout_job(job));
-            p.galley(egui::pos2(rect.left() + graph_w, rect.center().y - galley.size().y / 2.0), galley, text);
+    egui::ScrollArea::vertical().id_salt("scm-graph").auto_shrink([false, false]).show(ui, |ui| {
+        let Some(g) = app.scm.graphs.get(&repo) else { return };
+        if let Some(e) = &g.error {
+            let msg = if e.contains("does not have any commits") || e.contains("unknown revision") {
+                "No commits yet."
+            } else {
+                e.as_str()
+            };
+            ui.label(RichText::new(msg).size(px(12.0)).color(dim));
+            return;
         }
-        let files_note = match app.scm.commit_files.get(&c.hash) {
-            Some(Ok(files)) => format!("{} file{} changed", files.len(), if files.len() == 1 { "" } else { "s" }),
-            _ => "Click to see the files it changed".to_string(),
-        };
-        let resp = resp.on_hover_cursor(CursorIcon::PointingHand).on_hover_ui(|ui| {
-            ui.label(RichText::new(&c.subject).strong());
-            ui.label(RichText::new(format!("{} · {} · {}", c.short_hash(), c.author, time_ago(c.time))).color(dim));
-            if !c.refs.is_empty() {
-                ui.label(RichText::new(c.refs.join(", ")).size(px(11.0)).color(dim));
+        if g.commits.is_empty() {
+            if g.loading {
+                ui.add(egui::Spinner::new().size(px(14.0)));
             }
-            ui.label(RichText::new(files_note).size(px(11.0)).color(dim));
-        });
-        resp.context_menu(|ui| {
-            if ui.button("Copy Commit Hash").clicked() {
-                copy = Some((c.hash.clone(), "hash"));
-                ui.close();
-            }
-            if ui.button("Copy Commit Message").clicked() {
-                copy = Some((c.subject.clone(), "message"));
-                ui.close();
-            }
-        });
-        if resp.clicked() {
-            toggle = Some(c.clone());
+            return;
         }
 
-        // The commit's files, under it, with the graph's lines running past.
-        if !expanded {
-            continue;
-        }
-        let through: Vec<(usize, usize)> =
-            row.segments.iter().filter(|s| s.half == qell_git::graph::Half::Bottom).map(|s| (s.to, s.color)).collect();
-        let rows: Vec<Result<&qell_git::graph::ChangedFile, &str>> = match app.scm.commit_files.get(&c.hash) {
-            Some(Ok(files)) if files.is_empty() => vec![Err("No file changes.")],
-            Some(Ok(files)) => files.iter().map(Ok).collect(),
-            Some(Err(e)) => vec![Err(e.as_str())],
-            None => vec![Err("Loading…")],
-        };
-        for item in rows {
+        let accent = app.palette.accent;
+        let text = app.palette.text;
+        let bg = app.palette.panel_bg;
+        let hover_bg = app.palette.hover;
+        let head_hash =
+            g.commits.iter().find(|c| c.refs.iter().any(|r| r == "HEAD" || r.starts_with("HEAD -> "))).map(|c| c.hash.clone());
+        let lanes = g.rows.iter().map(|r| r.width).max().unwrap_or(1).min(MAX_LANES + 1);
+        let graph_w = 10.0 + lanes as f32 * LANE_W;
+        ui.spacing_mut().item_spacing.y = 0.0;
+        for (c, row) in g.commits.iter().zip(&g.rows) {
+            let expanded = app.scm.expanded.contains(&c.hash);
             let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), px(GRAPH_ROW)), egui::Sense::click());
-            if !ui.is_rect_visible(rect) {
+            if ui.is_rect_visible(rect) {
+                let p = ui.painter_at(rect);
+                let row_bg = if resp.hovered() || expanded { hover_bg } else { bg };
+                if row_bg != bg {
+                    p.rect_filled(rect, 0.0, row_bg);
+                }
+                if expanded {
+                    p.rect_stroke(
+                        rect.shrink(0.5),
+                        2.0,
+                        egui::Stroke::new(1.0_f32, accent.gamma_multiply(0.7)),
+                        egui::StrokeKind::Inside,
+                    );
+                }
+                let is_head = head_hash.as_deref() == Some(c.hash.as_str());
+                paint_graph_row(&p, rect, row, c.parents.len() > 1, is_head, row_bg);
+
+                let mut job = egui::text::LayoutJob::default();
+                ref_badges(&mut job, &c.refs, accent, dim);
+                job.append(
+                    &c.subject,
+                    0.0,
+                    egui::TextFormat { font_id: egui::FontId::proportional(px(12.5)), color: text, ..Default::default() },
+                );
+                job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - graph_w - 4.0);
+                let galley = ui.fonts_mut(|f| f.layout_job(job));
+                p.galley(egui::pos2(rect.left() + graph_w, rect.center().y - galley.size().y / 2.0), galley, text);
+            }
+            let files_note = match app.scm.commit_files.get(&c.hash) {
+                Some(Ok(files)) => format!("{} file{} changed", files.len(), if files.len() == 1 { "" } else { "s" }),
+                _ => "Click to see the files it changed".to_string(),
+            };
+            let resp = resp.on_hover_cursor(CursorIcon::PointingHand).on_hover_ui(|ui| {
+                ui.label(RichText::new(&c.subject).strong());
+                ui.label(RichText::new(format!("{} · {} · {}", c.short_hash(), c.author, time_ago(c.time))).color(dim));
+                if !c.refs.is_empty() {
+                    ui.label(RichText::new(c.refs.join(", ")).size(px(11.0)).color(dim));
+                }
+                ui.label(RichText::new(files_note).size(px(11.0)).color(dim));
+            });
+            resp.context_menu(|ui| {
+                if ui.button("Copy Commit Hash").clicked() {
+                    copy = Some((c.hash.clone(), "hash"));
+                    ui.close();
+                }
+                if ui.button("Copy Commit Message").clicked() {
+                    copy = Some((c.subject.clone(), "message"));
+                    ui.close();
+                }
+            });
+            if resp.clicked() {
+                toggle = Some(c.clone());
+            }
+
+            // The commit's files, under it, with the graph's lines running past.
+            if !expanded {
                 continue;
             }
-            let p = ui.painter_at(rect);
-            if resp.hovered() && item.is_ok() {
-                p.rect_filled(rect, 0.0, hover_bg);
-            }
-            for (lane, color) in &through {
-                let x = rect.left() + 7.0 + (*lane).min(MAX_LANES) as f32 * LANE_W;
-                let stroke = egui::Stroke::new(1.6_f32, LANE_COLORS[color % LANE_COLORS.len()]);
-                p.line_segment([egui::pos2(x, rect.top()), egui::pos2(x, rect.bottom())], stroke);
-            }
-            let x0 = rect.left() + graph_w + 8.0;
-            match item {
-                Ok(f) => {
-                    let color = app.palette.git_color(f.status);
-                    let name = f.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                    let dir = f.path.parent().map(|d| d.display().to_string()).unwrap_or_default();
-                    let icon = app.config.file_icons.then(|| icons::for_file(&f.path));
-                    let name_color = if f.status == FileStatus::Deleted { dim } else { text };
-                    let mut job = super::sidebar::icon_label(icon, &name, name_color, app.font_size);
-                    if f.status == FileStatus::Deleted {
-                        if let Some(s) = job.sections.last_mut() {
-                            s.format.strikethrough = egui::Stroke::new(1.0_f32, dim);
+            let through: Vec<(usize, usize)> =
+                row.segments.iter().filter(|s| s.half == qell_git::graph::Half::Bottom).map(|s| (s.to, s.color)).collect();
+            let rows: Vec<Result<&qell_git::graph::ChangedFile, &str>> = match app.scm.commit_files.get(&c.hash) {
+                Some(Ok(files)) if files.is_empty() => vec![Err("No file changes.")],
+                Some(Ok(files)) => files.iter().map(Ok).collect(),
+                Some(Err(e)) => vec![Err(e.as_str())],
+                None => vec![Err("Loading…")],
+            };
+            for item in rows {
+                let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), px(GRAPH_ROW)), egui::Sense::click());
+                if !ui.is_rect_visible(rect) {
+                    continue;
+                }
+                let p = ui.painter_at(rect);
+                if resp.hovered() && item.is_ok() {
+                    p.rect_filled(rect, 0.0, hover_bg);
+                }
+                for (lane, color) in &through {
+                    let x = rect.left() + 7.0 + (*lane).min(MAX_LANES) as f32 * LANE_W;
+                    let stroke = egui::Stroke::new(1.6_f32, LANE_COLORS[color % LANE_COLORS.len()]);
+                    p.line_segment([egui::pos2(x, rect.top()), egui::pos2(x, rect.bottom())], stroke);
+                }
+                let x0 = rect.left() + graph_w + 8.0;
+                match item {
+                    Ok(f) => {
+                        let color = app.palette.git_color(f.status);
+                        let name = f.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                        let dir = f.path.parent().map(|d| d.display().to_string()).unwrap_or_default();
+                        let icon = app.config.file_icons.then(|| icons::for_file(&f.path));
+                        let name_color = if f.status == FileStatus::Deleted { dim } else { text };
+                        let mut job = super::sidebar::icon_label(icon, &name, name_color, app.font_size);
+                        if f.status == FileStatus::Deleted {
+                            if let Some(s) = job.sections.last_mut() {
+                                s.format.strikethrough = egui::Stroke::new(1.0_f32, dim);
+                            }
+                        }
+                        if !dir.is_empty() {
+                            job.append(
+                                &dir,
+                                6.0,
+                                egui::TextFormat {
+                                    font_id: egui::FontId::proportional(px(11.0)),
+                                    color: dim,
+                                    ..Default::default()
+                                },
+                            );
+                        }
+                        job.wrap = egui::text::TextWrapping::truncate_at_width(rect.right() - x0 - 22.0);
+                        let galley = ui.fonts_mut(|fo| fo.layout_job(job));
+                        p.galley(egui::pos2(x0, rect.center().y - galley.size().y / 2.0), galley, text);
+                        p.text(
+                            rect.right_center() - egui::vec2(8.0, 0.0),
+                            egui::Align2::RIGHT_CENTER,
+                            f.status.badge(),
+                            egui::FontId::proportional(px(12.0)),
+                            color,
+                        );
+                        let resp = resp.on_hover_cursor(CursorIcon::PointingHand).on_hover_text(match &f.old_path {
+                            Some(old) => format!("{} → {}\nClick to open the changes", old.display(), f.path.display()),
+                            None => format!("{}\nClick to open the changes", f.path.display()),
+                        });
+                        if resp.clicked() {
+                            open = Some((c.clone(), f.clone()));
                         }
                     }
-                    if !dir.is_empty() {
-                        job.append(
-                            &dir,
-                            6.0,
-                            egui::TextFormat { font_id: egui::FontId::proportional(px(11.0)), color: dim, ..Default::default() },
+                    Err(msg) => {
+                        p.text(
+                            egui::pos2(x0, rect.center().y),
+                            egui::Align2::LEFT_CENTER,
+                            msg,
+                            egui::FontId::proportional(px(12.0)),
+                            dim,
                         );
                     }
-                    job.wrap = egui::text::TextWrapping::truncate_at_width(rect.right() - x0 - 22.0);
-                    let galley = ui.fonts_mut(|fo| fo.layout_job(job));
-                    p.galley(egui::pos2(x0, rect.center().y - galley.size().y / 2.0), galley, text);
-                    p.text(
-                        rect.right_center() - egui::vec2(8.0, 0.0),
-                        egui::Align2::RIGHT_CENTER,
-                        f.status.badge(),
-                        egui::FontId::proportional(px(12.0)),
-                        color,
-                    );
-                    let resp = resp.on_hover_cursor(CursorIcon::PointingHand).on_hover_text(match &f.old_path {
-                        Some(old) => format!("{} → {}\nClick to open the changes", old.display(), f.path.display()),
-                        None => format!("{}\nClick to open the changes", f.path.display()),
-                    });
-                    if resp.clicked() {
-                        open = Some((c.clone(), f.clone()));
-                    }
-                }
-                Err(msg) => {
-                    p.text(
-                        egui::pos2(x0, rect.center().y),
-                        egui::Align2::LEFT_CENTER,
-                        msg,
-                        egui::FontId::proportional(px(12.0)),
-                        dim,
-                    );
                 }
             }
         }
-    }
+    });
     if let Some(c) = toggle {
         if !app.scm.expanded.remove(&c.hash) {
             app.scm.expanded.insert(c.hash.clone());
