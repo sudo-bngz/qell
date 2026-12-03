@@ -140,6 +140,23 @@ impl Store {
         self.write();
     }
 
+    /// Folders opened before, most recent first, that are still there —
+    /// never `/` (where a Dock-launched app starts) or the home folder.
+    pub fn recent(&self) -> Vec<PathBuf> {
+        let home = dirs::home_dir();
+        self.order
+            .iter()
+            .rev()
+            .filter(|p| p.parent().is_some() && Some(p.as_path()) != home.as_deref() && p.is_dir())
+            .cloned()
+            .collect()
+    }
+
+    /// How many tabs a folder had open last time.
+    pub fn tab_count(&self, root: &Path) -> usize {
+        self.roots.get(root).map_or(0, |w| w.tabs.len())
+    }
+
     fn write(&self) {
         let path = Self::path();
         let _ = std::fs::create_dir_all(path.parent().unwrap_or(&path));
@@ -156,6 +173,22 @@ impl Store {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn recent_folders_newest_first_and_still_there() {
+        let base = std::env::temp_dir().join(format!("qell-recent-{}", std::process::id()));
+        let (a, b, gone) = (base.join("a"), base.join("b"), base.join("gone"));
+        std::fs::create_dir_all(&a).unwrap();
+        std::fs::create_dir_all(&b).unwrap();
+        let mut store = super::Store::default();
+        for root in [&a, &gone, &b, &a] {
+            store.order.retain(|p| p != root);
+            store.order.push(root.clone());
+        }
+        store.order.insert(0, std::path::PathBuf::from("/"));
+        assert_eq!(store.recent(), [a.clone(), b.clone()]);
+        let _ = std::fs::remove_dir_all(base);
+    }
+
     #[test]
     fn split_follows_its_tab_or_goes() {
         let dir = tempfile::tempdir().unwrap();

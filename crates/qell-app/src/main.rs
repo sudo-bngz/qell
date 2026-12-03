@@ -105,18 +105,36 @@ fn shell_path() {
     }
 }
 
+/// Where to open when no folder is given: the last one, if Qell remembers
+/// sessions; otherwise the current folder, unless that's `/` (the Dock's),
+/// then home.
+fn last_folder() -> PathBuf {
+    if config::Config::load().restore_session {
+        if let Some(last) = session::Store::load().recent().into_iter().next() {
+            return last;
+        }
+    }
+    match std::env::current_dir() {
+        Ok(cwd) if cwd.parent().is_some() => cwd,
+        _ => dirs::home_dir().unwrap_or_else(|| ".".into()),
+    }
+}
+
 fn main() -> eframe::Result {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("qell=info,warn")).init();
     recovery::install_panic_hook();
 
-    let arg = std::env::args().nth(1).map(PathBuf::from);
+    // macOS once passed `-psn_…` to apps opened from the Finder.
+    let arg = std::env::args().skip(1).find(|a| !a.starts_with("-psn_")).map(PathBuf::from);
     let (root, file) = match arg {
         Some(p) if p.is_dir() => (p, None),
         Some(p) => {
             let parent = p.parent().filter(|d| !d.as_os_str().is_empty()).map(PathBuf::from).unwrap_or_else(|| ".".into());
             (project_root(&parent), Some(p))
         }
-        None => (".".into(), None),
+        // No folder given (the Dock, Spotlight, `qell` alone): the folder
+        // opened last, else the home folder.
+        None => (last_folder(), None),
     };
     let root = std::fs::canonicalize(&root).unwrap_or(root);
 

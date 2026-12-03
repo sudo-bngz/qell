@@ -220,6 +220,8 @@ pub enum PaletteMode {
     },
     /// Picking a task to run.
     Tasks,
+    /// Picking a folder opened before.
+    RecentFolders,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -486,6 +488,8 @@ pub struct QellApp {
     /// The tasks being picked from in the palette, and the last one run.
     pub task_pick: crate::tasks::Pick,
     pub last_task: Option<crate::tasks::Task>,
+    /// The folders listed by Open Recent.
+    pub recent_folders: Vec<PathBuf>,
     /// Git's version of open files, fetched off the UI thread for the
     /// gutter's change marks.
     git_base_tx: std::sync::mpsc::Sender<(PathBuf, Option<String>)>,
@@ -495,7 +499,7 @@ pub struct QellApp {
     /// Find and replace in the open file.
     pub find: views::find::FindState,
     /// The tabs of each workspace, reopened on the next start.
-    session: crate::session::Store,
+    pub(crate) session: crate::session::Store,
     /// Paths and active tab the session was last written for.
     session_key: SessionKey,
     /// Files opened in each workspace, for the file tree's shortcuts.
@@ -652,6 +656,7 @@ impl QellApp {
             history_pick: Default::default(),
             task_pick: Default::default(),
             last_task: None,
+            recent_folders: Vec::new(),
             git_base_tx,
             git_base_rx,
             blame_tx,
@@ -727,6 +732,8 @@ impl QellApp {
         }
         // What a crash left unsaved comes back in its tabs.
         app.recover();
+        // The folder opened now is the one to come back to.
+        app.save_session();
         app.session_key = app.session_state().0;
         app
     }
@@ -960,7 +967,36 @@ impl QellApp {
         // Shells restart in the new directory.
         self.terminals.clear();
         self.next_terminal_number = 1;
-        self.notify(format!("Opened {}", self.root.display()));
+        // The folder left keeps its tabs (saved above); its files close,
+        // except those with unsaved changes, and this folder's tabs and
+        // shells come back as they were.
+        self.split = None;
+        self.docs.retain(|d| d.buffer.is_dirty());
+        self.active = 0;
+        let restored = if self.config.restore_session { self.restore_session() } else { 0 };
+        if self.docs.is_empty() {
+            self.docs.push(Document::untitled());
+        }
+        // It's now the folder opened last, for the next launch.
+        self.save_session();
+        self.session_key = self.session_state().0;
+        let name =
+            self.root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| self.root.display().to_string());
+        match restored {
+            0 => self.notify(format!("Opened {name}")),
+            1 => self.notify(format!("Opened {name}, with its tab")),
+            n => self.notify(format!("Opened {name}, with its {n} tabs")),
+        }
+    }
+
+    /// List the folders opened before, to open one.
+    pub fn pick_recent_folder(&mut self) {
+        let recent: Vec<PathBuf> = self.session.recent().into_iter().filter(|p| *p != self.root).collect();
+        if recent.is_empty() {
+            return self.notify("No other folder opened yet: File: Open Folder… picks one.");
+        }
+        self.recent_folders = recent;
+        self.open_palette(PaletteMode::RecentFolders);
     }
 
     fn save_active(&mut self, force_dialog: bool) {
@@ -2849,6 +2885,7 @@ impl QellApp {
                     self.open_folder(p);
                 }
             }
+            Command::OpenRecent => self.pick_recent_folder(),
             Command::Save => self.save_active(false),
             Command::SaveAs => self.save_active(true),
             Command::CloseTab => self.request_close(vec![self.active]),

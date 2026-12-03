@@ -1,5 +1,18 @@
 # Files and search
 
+## Opening a folder
+
+Qell works on one folder at a time — a project, or a folder holding several
+repositories. Give it on the command line (`qell ~/src/shop`), or use
+**File → Open Folder…** (`Ctrl/⌘+Alt+O`).
+
+Opened without one — from the Dock, Spotlight or `qell` alone — Qell
+**reopens the folder you had last**, with its tabs, split and shells.
+**File → Open Recent…** lists the folders opened before, with how many tabs
+each had; switching keeps the tabs of the folder you leave for next time
+(files with unsaved changes stay open) and brings back those of the folder
+you open.
+
 ## The file tree
 
 The Explorer (`Ctrl/⌘+Shift+E`) shows the folder you opened, with an icon
