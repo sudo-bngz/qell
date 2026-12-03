@@ -3,7 +3,9 @@
 All notable changes to Qell. Versions follow [Semantic Versioning](https://semver.org);
 0.x releases are previews, and things may still change between them.
 
-## [Unreleased]
+## [0.1.2] — 2026-12-03
+
+Includes 0.1.1, which was never published.
 
 ### Added
 
@@ -34,12 +36,17 @@ All notable changes to Qell. Versions follow [Semantic Versioning](https://semve
 
 ### Fixed
 
+- **A crash while editing** ("Attempt to index past end of Rope"): a line
+  number from before a file got shorter — from a language server, folds,
+  blame or a test run — was looked up after it did. Such a line is now
+  empty instead.
+- The Kubernetes view's ASCII logo had its letters touching.
 - The terminal's grid was briefly made 1,447 columns wide on the first
   frame.
 - Source Control's text follows the editor's font size, like the rest of
   the window.
 
-## [0.1.0] — unreleased
+## [0.1.0] — 2026-11-27
 
 The first release: a native code editor in Rust (egui), terminal-like and
 quiet — nothing is downloaded or run in the background unless you ask.

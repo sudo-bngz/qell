@@ -39,6 +39,15 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Version
         run: echo "VERSION=${{ inputs.version || (github.event_name == 'pull_request' && '0.0.0-dev' || github.ref_name) }}" | sed 's/=v/=/' >> "$GITHUB_ENV"
+      - name: Tag matches Cargo.toml
+        if: github.event_name != 'pull_request'
+        run: |
+          # The version Qell reports (crash and memory reports) is Cargo's.
+          CARGO=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          if [ "$CARGO" != "$VERSION" ]; then
+            echo "::error::Releasing $VERSION but Cargo.toml says $CARGO: set version = \"$VERSION\" in Cargo.toml first."
+            exit 1
+          fi
       - name: Build (Apple silicon and Intel)
         env:
           MACOSX_DEPLOYMENT_TARGET: "11.0"
@@ -74,7 +83,8 @@ jobs:
       - name: Build
         run: |
           cargo build --release --locked -p qell
-          strip target/release/qell
+          # Debug info only: function names stay, for crash reports.
+          strip --strip-debug target/release/qell
       - name: Package
         run: scripts/package-linux.sh target/release/qell "$VERSION" x86_64 dist
       - uses: actions/upload-artifact@v4
@@ -120,6 +130,7 @@ jobs:
           name: Qell ${{ env.VERSION }}
           body_path: notes.md
           draft: true
-          # 0.x versions are previews.
-          prerelease: ${{ startsWith(env.VERSION, '0.') }}
+          # Not a pre-release, though 0.x is a preview (the notes say so):
+          # releases/latest, which the website links to, skips pre-releases.
+          prerelease: false
           files: dist/*
