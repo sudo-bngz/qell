@@ -21,6 +21,10 @@ All notable changes to Qell. Versions follow [Semantic Versioning](https://semve
 
 ### Changed
 
+- **Qell reopens the folder you had last** when started without one (from
+  the Dock, Spotlight or `qell` alone), instead of `/`. *File → Open
+  Recent…* lists the folders opened before; switching folder now brings
+  back that folder's tabs and shells and puts away the others.
 - **Source Control** keeps the Graph in a pane of its own below the
   changes, with a divider to drag, and folds: click ▾ GRAPH to fold it, a
   repository's name to fold its changes. Change lists longer than nine

@@ -54,6 +54,8 @@ enum Choice {
     Version(usize),
     /// Index into `app.task_pick.tasks`.
     Task(usize),
+    /// Index into `app.recent_folders`.
+    Folder(usize),
 }
 
 pub fn show(app: &mut QellApp, ctx: &Context) {
@@ -170,6 +172,22 @@ pub fn show(app: &mut QellApp, ctx: &Context) {
                 }
             }
         }
+        PaletteMode::RecentFolders => {
+            let home = dirs::home_dir();
+            for (i, p) in app.recent_folders.iter().enumerate() {
+                let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.display().to_string());
+                let place = match home.as_deref().and_then(|h| p.strip_prefix(h).ok()) {
+                    Some(rel) => format!("~/{}", rel.display()),
+                    None => p.display().to_string(),
+                };
+                let tabs = app.session.tab_count(p);
+                let hint =
+                    if tabs == 0 { place.clone() } else { format!("{place} · {tabs} tab{}", if tabs == 1 { "" } else { "s" }) };
+                if fuzzy_score(&query, &format!("{name} {place}")).is_some() {
+                    choices.push((name, hint, Choice::Folder(i)));
+                }
+            }
+        }
         PaletteMode::Tasks => {
             let mut scored: Vec<(usize, usize)> = app
                 .task_pick
@@ -234,6 +252,7 @@ pub fn show(app: &mut QellApp, ctx: &Context) {
         PaletteMode::History { restore: false } => "Compare with a version from the local history…",
         PaletteMode::History { restore: true } => "Restore a version from the local history…",
         PaletteMode::Tasks => "Run task…",
+        PaletteMode::RecentFolders => "Open a folder opened before…",
     };
     let text_dim = app.palette.text_dim;
     let screen = ctx.content_rect();
@@ -386,6 +405,11 @@ pub fn show(app: &mut QellApp, ctx: &Context) {
                     }
                 }
                 Choice::Task(i) => app.run_task_at(i),
+                Choice::Folder(i) => {
+                    if let Some(p) = app.recent_folders.get(i).cloned() {
+                        app.open_folder(p);
+                    }
+                }
                 Choice::Version(i) => match mode {
                     PaletteMode::History { restore: true } => app.restore_version(i),
                     _ => app.compare_version(i),
