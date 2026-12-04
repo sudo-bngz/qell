@@ -2720,7 +2720,7 @@ checksum = "d55d956fa96f5ec02be2e13af0e20391a5aa83d6a074e3ad368959d0fab299ea"
 
 [[package]]
 name = "qell"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "arboard",
@@ -2757,7 +2757,7 @@ dependencies = [
 
 [[package]]
 name = "qell-acp"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "crossbeam-channel",
  "log",
@@ -2766,7 +2766,7 @@ dependencies = [
 
 [[package]]
 name = "qell-aws"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "log",
  "qell-table",
@@ -2775,7 +2775,7 @@ dependencies = [
 
 [[package]]
 name = "qell-core"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "arborium-dockerfile",
@@ -2807,7 +2807,7 @@ dependencies = [
 
 [[package]]
 name = "qell-git"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "log",
  "tempfile",
@@ -2815,7 +2815,7 @@ dependencies = [
 
 [[package]]
 name = "qell-index"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "ignore",
  "log",
@@ -2835,7 +2835,7 @@ dependencies = [
 
 [[package]]
 name = "qell-k8s"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "log",
  "serde_json",
@@ -2843,7 +2843,7 @@ dependencies = [
 
 [[package]]
 name = "qell-lsp"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "crossbeam-channel",
@@ -2858,7 +2858,7 @@ dependencies = [
 
 [[package]]
 name = "qell-plugins"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "log",
@@ -2870,14 +2870,14 @@ dependencies = [
 
 [[package]]
 name = "qell-table"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "qell-term"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
