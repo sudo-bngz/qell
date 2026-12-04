@@ -1,0 +1,12 @@
+[package]
+name = "qell-acp"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+log.workspace = true
+serde_json.workspace = true
+crossbeam-channel.workspace = true

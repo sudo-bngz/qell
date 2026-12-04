@@ -2734,6 +2734,7 @@ dependencies = [
  "libc",
  "log",
  "muda",
+ "qell-acp",
  "qell-aws",
  "qell-core",
  "qell-git",
@@ -2752,6 +2753,15 @@ dependencies = [
  "toml",
  "toml_edit",
  "trash",
+]
+
+[[package]]
+name = "qell-acp"
+version = "0.1.2"
+dependencies = [
+ "crossbeam-channel",
+ "log",
+ "serde_json",
 ]
 
 [[package]]

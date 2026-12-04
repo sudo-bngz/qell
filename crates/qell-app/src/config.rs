@@ -108,6 +108,9 @@ pub struct Config {
     /// The activity journal and its daily log (`[journal]`).
     #[serde(default)]
     pub journal: JournalConfig,
+    /// The coding agent chat sessions talk to (`[agent]`).
+    #[serde(default)]
+    pub agent: crate::agent::AgentConfig,
     /// Local history: a copy of each file when it is saved (`[history]`).
     #[serde(default)]
     pub history: HistoryConfig,
@@ -217,6 +220,7 @@ impl Default for Config {
             format: Default::default(),
             journal: Default::default(),
             history: Default::default(),
+            agent: Default::default(),
         }
     }
 }

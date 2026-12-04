@@ -26,6 +26,8 @@ pub enum SidebarView {
     Explorer,
     Search,
     SourceControl,
+    /// The chat with a coding agent.
+    Agent,
 }
 
 /// A go-to-definition or find-references request waiting for a server.
@@ -222,6 +224,8 @@ pub enum PaletteMode {
     Tasks,
     /// Picking a folder opened before.
     RecentFolders,
+    /// Picking the agent a new chat session talks to.
+    Agents,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -488,6 +492,8 @@ pub struct QellApp {
     /// The tasks being picked from in the palette, and the last one run.
     pub task_pick: crate::tasks::Pick,
     pub last_task: Option<crate::tasks::Task>,
+    /// Chat sessions with coding agents.
+    pub agents: crate::agent::Agents,
     /// The folders listed by Open Recent.
     pub recent_folders: Vec<PathBuf>,
     /// Git's version of open files, fetched off the UI thread for the
@@ -657,6 +663,7 @@ impl QellApp {
             task_pick: Default::default(),
             last_task: None,
             recent_folders: Vec::new(),
+            agents: Default::default(),
             git_base_tx,
             git_base_rx,
             blame_tx,
@@ -967,6 +974,8 @@ impl QellApp {
         // Shells restart in the new directory.
         self.terminals.clear();
         self.next_terminal_number = 1;
+        // Agents work in the folder they were started in: their sessions end.
+        self.agents.sessions.clear();
         // The folder left keeps its tabs (saved above); its files close,
         // except those with unsaved changes, and this folder's tabs and
         // shells come back as they were.
@@ -2088,6 +2097,7 @@ impl QellApp {
             || self.settings.open
             || self.scm.typing
             || self.search.typing
+            || self.agents.typing
             || self.find.typing
             || self.tree_edit.is_some()
             || self.confirm_delete.is_some()
@@ -2886,6 +2896,12 @@ impl QellApp {
                 }
             }
             Command::OpenRecent => self.pick_recent_folder(),
+            Command::ToggleAgent => self.toggle_agent(),
+            Command::AgentNewSession => self.agent_new_session(),
+            Command::AgentNewSessionWith => self.pick_agent(),
+            Command::AgentOpenInTab => self.agent_open_in_tab(),
+            Command::AgentStop => self.agent_stop(),
+            Command::AgentAskSelection => self.ask_agent_about_selection(),
             Command::Save => self.save_active(false),
             Command::SaveAs => self.save_active(true),
             Command::CloseTab => self.request_close(vec![self.active]),
@@ -3556,6 +3572,11 @@ impl QellApp {
         if !sidebar(SidebarView::SourceControl) {
             self.scm.typing = false;
         }
+        // The chat's box is drawn in the sidebar or in its tab.
+        let agent_tab = self.docs.get(self.active).is_some_and(|d| d.agent.is_some()) && !self.in_a_place();
+        if !sidebar(SidebarView::Agent) && !agent_tab {
+            self.agents.typing = false;
+        }
         if !sidebar(SidebarView::Search) {
             self.search.typing = false;
         }
@@ -3585,6 +3606,7 @@ impl QellApp {
         if self.settings.open
             || self.scm.typing
             || self.search.typing
+            || self.agents.typing
             || self.k8s.typing != views::k8s::Typing::No
             || self.aws.typing != views::aws::Typing::No
             || self.find.typing
@@ -3598,6 +3620,16 @@ impl QellApp {
             let mut allowed = vec![Command::OpenSettings, Command::Quit];
             if self.find.typing {
                 allowed.extend([Command::FindInFile, Command::ReplaceInFile, Command::FindNext, Command::FindPrevious]);
+            }
+            // From the chat: leave it, or reach for a file or a command.
+            if self.agents.typing {
+                allowed.extend([
+                    Command::ToggleAgent,
+                    Command::CommandPalette,
+                    Command::QuickOpen,
+                    Command::ToggleSidebar,
+                    Command::ToggleTerminal,
+                ]);
             }
             for cmd in allowed {
                 if let Some(sc) = cmd.shortcut() {
@@ -3656,6 +3688,7 @@ impl QellApp {
                         | Command::ShowProblems
                         | Command::ToggleCluster
                         | Command::ToggleAws
+                        | Command::ToggleAgent
                         | Command::NewTerminal
                         | Command::NextTerminal
                         | Command::PrevTerminal
@@ -3771,6 +3804,7 @@ impl QellApp {
         views::k8s::update(self, ctx);
         self.poll_tests(ctx);
         self.poll_journal();
+        self.poll_agents();
         self.check_memory();
         if let Some(report) = self.pending_report.take() {
             self.open_file(report);

@@ -56,6 +56,8 @@ enum Choice {
     Task(usize),
     /// Index into `app.recent_folders`.
     Folder(usize),
+    /// Index into `app.agents.pick`.
+    Agent(usize),
 }
 
 pub fn show(app: &mut QellApp, ctx: &Context) {
@@ -172,6 +174,13 @@ pub fn show(app: &mut QellApp, ctx: &Context) {
                 }
             }
         }
+        PaletteMode::Agents => {
+            for (i, (name, command)) in app.agents.pick.iter().enumerate() {
+                if fuzzy_score(&query, name).is_some() {
+                    choices.push((name.clone(), command.clone(), Choice::Agent(i)));
+                }
+            }
+        }
         PaletteMode::RecentFolders => {
             let home = dirs::home_dir();
             for (i, p) in app.recent_folders.iter().enumerate() {
@@ -253,6 +262,7 @@ pub fn show(app: &mut QellApp, ctx: &Context) {
         PaletteMode::History { restore: true } => "Restore a version from the local history…",
         PaletteMode::Tasks => "Run task…",
         PaletteMode::RecentFolders => "Open a folder opened before…",
+        PaletteMode::Agents => "New session with…",
     };
     let text_dim = app.palette.text_dim;
     let screen = ctx.content_rect();
@@ -405,6 +415,7 @@ pub fn show(app: &mut QellApp, ctx: &Context) {
                     }
                 }
                 Choice::Task(i) => app.run_task_at(i),
+                Choice::Agent(i) => app.agent_session_with(i),
                 Choice::Folder(i) => {
                     if let Some(p) = app.recent_folders.get(i).cloned() {
                         app.open_folder(p);

@@ -3,6 +3,19 @@
 All notable changes to Qell. Versions follow [Semantic Versioning](https://semver.org);
 0.x releases are previews, and things may still change between them.
 
+## [Unreleased]
+
+### Added
+
+- **Agent chat** — a chat with a coding agent (opencode, Claude Code, or
+  any agent speaking the Agent Client Protocol) in the sidebar
+  (`Ctrl/⌘+Shift+I`) or in an editor tab. *Ask Agent About This…* in the
+  tree's and the editor's menus attaches a file, a folder or a selection.
+  The agent reads files as they are in the editor, its edits land in your
+  tabs and in the local history, and its requests for permission are shown
+  with the diff or the command. Qell ships and downloads no agent: it
+  starts the one you installed. Settings under `[agent]`.
+
 ## [0.1.2] — 2026-12-03
 
 Includes 0.1.1, which was never published.

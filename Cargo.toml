@@ -10,6 +10,7 @@ members = [
     "crates/qell-k8s",
     "crates/qell-table",
     "crates/qell-aws",
+    "crates/qell-acp",
     "crates/qell-app",
 ]
 # The example plugin targets wasm32 and is built separately (see plugins/hello/README.md).
@@ -32,6 +33,7 @@ qell-index = { path = "crates/qell-index" }
 qell-k8s = { path = "crates/qell-k8s" }
 qell-table = { path = "crates/qell-table" }
 qell-aws = { path = "crates/qell-aws" }
+qell-acp = { path = "crates/qell-acp" }
 
 anyhow = "1.0"
 thiserror = "2.0"
