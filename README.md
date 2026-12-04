@@ -64,7 +64,13 @@ you ask.
 
 ## Install
 
-**macOS** (Apple silicon and Intel) — download `Qell.app` from the
+**macOS** (Apple silicon and Intel) — with [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask sudo-bngz/tap/qell
+```
+
+or download `Qell.app` from the
 [latest release](https://github.com/sudo-bngz/qell/releases/latest) and move
 it to Applications. It isn't signed by Apple yet: right-click → **Open**, once.
 
@@ -115,9 +121,11 @@ tree-sitter grammar to `Cargo.toml` and an entry to `builtin_languages()` in
 `crates/qell-core/src/syntax.rs`; highlighting, the language-server registry
 and the status bar pick it up.
 
-**Releasing**: push a `v*` tag; the *Release* workflow attaches the macOS app
-and the Linux archive to a draft release, with this version's CHANGELOG
-section as notes.
+**Releasing**: set the version in `Cargo.toml`, then push the matching `v*`
+tag; the *Release* workflow attaches the macOS app and the Linux archive to
+a draft release, with this version's CHANGELOG section as notes. Publishing
+the draft runs the *Homebrew* workflow, which points the cask in
+[sudo-bngz/homebrew-tap](https://github.com/sudo-bngz/homebrew-tap) at it.
 
 ## License
 

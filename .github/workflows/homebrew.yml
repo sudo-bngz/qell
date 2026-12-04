@@ -1,0 +1,54 @@
+name: Homebrew
+
+# When a release is published, point the Homebrew cask at it:
+# Casks/qell.rb in sudo-bngz/homebrew-tap, so `brew upgrade` finds it.
+#
+# Needs a secret, HOMEBREW_TAP_TOKEN: a fine-grained personal access token
+# with "Contents: read and write" on sudo-bngz/homebrew-tap. Without it the
+# job prints the cask, to copy by hand.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Published version to point the cask at (without the v), e.g. 0.2.0"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  cask:
+    name: Update the cask
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate
+        run: |
+          VERSION="${{ inputs.version || github.event.release.tag_name }}"
+          VERSION="${VERSION#v}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          curl -fsSL -o qell.zip "https://github.com/${{ github.repository }}/releases/download/v$VERSION/Qell-$VERSION-macos-universal.zip"
+          packaging/homebrew/cask.py "$VERSION" "$(sha256sum qell.zip | cut -d' ' -f1)" > qell.rb
+          cat qell.rb
+      - name: Push to the tap
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -z "$TAP_TOKEN" ]; then
+            echo "::notice::No HOMEBREW_TAP_TOKEN secret: copy the cask printed above to Casks/qell.rb in sudo-bngz/homebrew-tap."
+            exit 0
+          fi
+          git clone --depth 1 "https://x-access-token:$TAP_TOKEN@github.com/sudo-bngz/homebrew-tap.git" tap
+          mkdir -p tap/Casks
+          cp qell.rb tap/Casks/qell.rb
+          cd tap
+          if git diff --quiet && [ -z "$(git status --porcelain)" ]; then
+            echo "The cask is already at $VERSION."
+            exit 0
+          fi
+          git add Casks/qell.rb
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "chore(qell): release qell v$VERSION"
+          git push

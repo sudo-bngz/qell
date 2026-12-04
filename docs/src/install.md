@@ -6,6 +6,18 @@ Qell runs on **macOS 11 or later** (Apple silicon and Intel) and on
 
 ## macOS
 
+With [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask sudo-bngz/tap/qell
+```
+
+That puts `Qell.app` in Applications and a `qell` command in your `PATH`
+(`qell ~/src/my-project`); `brew upgrade` brings new versions. The app
+isn't signed by Apple yet: if macOS refuses to open it, see step 3 below.
+
+Or by hand:
+
 1. Download `Qell-<version>-macos-universal.zip` and unzip it.
 2. Move `Qell.app` to **Applications**.
 3. The app isn't signed by Apple yet, so the first time macOS refuses to
