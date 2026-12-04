@@ -3,6 +3,21 @@
 All notable changes to Qell. Versions follow [Semantic Versioning](https://semver.org);
 0.x releases are previews, and things may still change between them.
 
+## [Unreleased]
+
+### Changed
+
+- **Agent chat**: the agent's answers are rendered as Markdown (headings,
+  lists, tables, code blocks) and your own messages stand out; the input
+  grows with what you type instead of hiding it; `open_in_tab = true`
+  under `[agent]` opens the chat as an editor tab.
+
+### Fixed
+
+- A file edited by an agent with its own tools is reloaded in its tab as
+  soon as the edit is done, instead of showing "changed on disk".
+- The sidebar couldn't be made narrower while the agent chat was shown.
+
 ## [0.2.1] — 2026-12-04
 
 ### Added

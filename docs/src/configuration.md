@@ -147,6 +147,7 @@ max_file_kb = 1024          # bigger files aren't kept
 ```toml
 [agent]
 default = "opencode"        # the agent new sessions use; empty: the first one found
+open_in_tab = false         # true: the chat opens as an editor tab, not in the sidebar
 
 [agent.agents]              # name = command that starts the agent speaking ACP
 local = "opencode acp --model ollama/qwen2.5-coder"

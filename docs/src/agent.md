@@ -47,17 +47,20 @@ With no agent installed, the chat says so and how to get one.
   the chat opens with it attached (`@api/cart.go:44-45`). Click an
   attachment to remove it.
 - **tab** in the chat's header (or *Agent: Open Session in a Tab*) moves
-  the session into an editor tab — beside your code, with the split view.
+  the session into an editor tab — as wide as the editor, beside your code
+  with the split view. To always open the chat there, set
+  `open_in_tab = true` under `[agent]`.
 - **new** starts another session; right-click it, or *Agent: New Session
   With…*, to pick which agent. Several sessions can run at once; **close**
   ends one and stops its agent.
 
-Type and press `Enter` (`Shift+Enter` for a new line). `Esc` stops the
-agent mid-turn.
+Type and press `Enter` (`Shift+Enter` for a new line); the box grows with
+what you type. `Esc` stops the agent mid-turn.
 
 ## What you see
 
-- the agent's answer as it is written, its reasoning in grey;
+- the agent's answer as it is written, rendered as Markdown (headings,
+  lists, tables, code blocks), its reasoning in grey;
 - its **plan**, ticked off as it goes;
 - each **tool call** — a file read, a search, an edit, a command — on a
   line with ✓ or ✗; click one for its details: the command and its output,
@@ -80,7 +83,10 @@ and never answers for you.
 - The agent reads files **as they are in the editor**, unsaved changes
   included.
 - Its edits to a file open in a tab are applied **in the tab**, as one undo
-  step, and saved; other files are written to disk and reloaded.
+  step, and saved. Some agents write files themselves instead: the tab is
+  then **reloaded as soon as the edit is done**. If the tab had unsaved
+  changes the agent had not seen, Qell asks which version to keep rather
+  than drop them.
 - Every version it replaces is kept in the [local history](history.md), so
   anything it changes can be compared and restored — and git sees the
   changes as usual.
