@@ -28,6 +28,8 @@ pub struct AgentConfig {
     /// Agents of your own, or other commands for the known ones:
     /// name → command line that starts it speaking ACP on stdin/stdout.
     pub agents: BTreeMap<String, String>,
+    /// Open the chat as an editor tab rather than in the sidebar.
+    pub open_in_tab: bool,
 }
 
 /// Agents Qell knows how to start, when they are installed.
@@ -436,13 +438,24 @@ impl crate::app::QellApp {
     pub fn show_agent(&mut self) {
         let i = self.ensure_agent_session();
         self.agents.sessions[i].focus_input = true;
+        // Already in a tab, or wanted there: go to the tab.
+        let id = self.agents.sessions[i].id;
+        if self.config.agent.open_in_tab || self.docs.iter().any(|d| d.agent == Some(id)) {
+            return self.agent_open_in_tab();
+        }
         self.sidebar_view = crate::app::SidebarView::Agent;
         self.show_sidebar = true;
     }
 
     /// Ctrl+Shift+I: the chat, or away from it.
     pub fn toggle_agent(&mut self) {
-        if self.show_sidebar && self.sidebar_view == crate::app::SidebarView::Agent {
+        if self.docs.get(self.active).is_some_and(|d| d.agent.is_some()) {
+            // From the session's tab: back to the file you were in.
+            if let Some(i) = self.docs.iter().rposition(|d| d.agent.is_none()) {
+                self.active = i;
+            }
+            self.agents.typing = false;
+        } else if self.show_sidebar && self.sidebar_view == crate::app::SidebarView::Agent {
             self.show_sidebar = false;
             self.agents.typing = false;
         } else {
@@ -585,7 +598,23 @@ impl crate::app::QellApp {
             Incoming::Notification { method, params } => {
                 if method == "session/update" {
                     if let Some((_, update)) = qell_acp::update(&params) {
+                        // A finished tool call may have changed files on disk.
+                        let finished = match &update {
+                            Update::ToolCall(c) | Update::ToolUpdate(c) if c.status == Some(ToolStatus::Completed) => {
+                                Some(c.id.clone())
+                            }
+                            _ => None,
+                        };
                         self.agents.sessions[i].apply(update);
+                        if let Some(tool_id) = finished {
+                            let tool = self.agents.sessions[i].items.iter().rev().find_map(|it| match it {
+                                Item::Tool(t) if t.id == tool_id => Some(t.clone()),
+                                _ => None,
+                            });
+                            if let Some(tool) = tool {
+                                self.agent_touched(&tool);
+                            }
+                        }
                     }
                 }
             }
@@ -701,6 +730,46 @@ impl crate::app::QellApp {
                 let why = exit_reason(&s.agent_name, &stderr);
                 s.fail(why);
             }
+        }
+    }
+
+    /// A tool call finished: bring the open tabs of the files it changed
+    /// up to date at once, rather than at the next look at the disk.
+    ///
+    /// A tab with unsaved edits is reloaded only when the agent's change
+    /// was made from exactly that text (its diff starts from what the tab
+    /// holds), so nothing the agent didn't see is dropped; otherwise the
+    /// tab asks, as for any file changed outside Qell.
+    fn agent_touched(&mut self, tool: &Tool) {
+        let mut paths: Vec<&str> = tool.diffs.iter().map(|d| d.path.as_str()).collect();
+        paths.extend(tool.locations.iter().map(|(p, _)| p.as_str()));
+        paths.sort_unstable();
+        paths.dedup();
+        let mut reloaded = Vec::new();
+        let mut changed = false;
+        for path in paths {
+            let path = Path::new(path);
+            let Some(doc) = self.docs.iter_mut().find(|d| d.buffer.path() == Some(path) && d.agent.is_none()) else { continue };
+            if doc.disk_change() != Some(crate::document::DiskChange::Modified) {
+                continue;
+            }
+            changed = true;
+            let seen = || {
+                let text = doc.buffer.text();
+                tool.diffs.iter().any(|d| Path::new(&d.path) == path && d.old.as_deref() == Some(text.as_str()))
+            };
+            if (!doc.buffer.is_dirty() || seen()) && doc.reload().is_ok() {
+                doc.conflict = None;
+                reloaded.push(doc.buffer.file_name());
+            }
+        }
+        if changed {
+            self.git.refresh();
+        }
+        match reloaded.len() {
+            0 => {}
+            1 => self.notify(format!("{} updated by the agent", reloaded[0])),
+            n => self.notify(format!("{n} files updated by the agent")),
         }
     }
 

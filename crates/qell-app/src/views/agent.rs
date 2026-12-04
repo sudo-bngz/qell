@@ -47,9 +47,8 @@ enum Action {
 }
 
 fn chat(app: &mut QellApp, ui: &mut egui::Ui, id: u64, in_tab: bool) {
-    let (dim, text, accent, error, border) =
-        (app.palette.text_dim, app.palette.text, app.palette.accent, app.palette.error, app.palette.border);
-    let (added, deleted, panel) = (app.palette.git.added, app.palette.git.deleted, app.palette.chrome_bg);
+    let (dim, text, accent, error) = (app.palette.text_dim, app.palette.text, app.palette.accent, app.palette.error);
+    let (added, deleted, band) = (app.palette.git.added, app.palette.git.deleted, app.palette.current_line);
     let small = px(app, 11.0);
     let body = px(app, 13.0);
     let mono = FontId::monospace(px(app, 12.5));
@@ -58,6 +57,7 @@ fn chat(app: &mut QellApp, ui: &mut egui::Ui, id: u64, in_tab: bool) {
     let mut action: Option<Action> = None;
     let mut typing = false;
 
+    let markdown = &mut app.markdown;
     let Some(s) = app.agents.by_id(id) else { return };
 
     // ---- header -----------------------------------------------------------
@@ -131,18 +131,24 @@ fn chat(app: &mut QellApp, ui: &mut egui::Ui, id: u64, in_tab: bool) {
     }
     ui.add_space(4.0);
 
-    // ---- the input, pinned to the bottom ----------------------------------
     let failed = matches!(s.state, State::Failed(_));
     let asking = s.permission.is_some();
-    let rows = s.input.lines().count().clamp(2, 8) + usize::from(s.input.ends_with('\n'));
-    let input_h =
-        if failed { 0.0 } else { rows as f32 * (body + 4.0) + 34.0 + if s.attachments.is_empty() { 0.0 } else { small + 12.0 } };
+    let scroll_to_end = std::mem::take(&mut s.scroll_to_end);
+
+    // The input grows with what is typed, wrapped lines included, up to 40%
+    // of the height (then it scrolls); the conversation has the rest.
     let total = ui.available_height();
-    let convo_h = (total - input_h).max(60.0);
+    let width = ui.available_width();
+    let line = body + 4.0;
+    let typed_h = ui.fonts_mut(|f| f.layout(s.input.clone(), FontId::proportional(body), text, width - 8.0).size().y);
+    let input_h = (typed_h + line).clamp(2.0 * line, (total * 0.4).max(3.0 * line));
+    let extras = 14.0
+        + if s.attachments.is_empty() { 0.0 } else { small + 10.0 }
+        + if s.state == State::Working { small + 12.0 } else { 0.0 };
+    let convo_h = if failed { total } else { (total - input_h - extras).max(60.0) };
 
     // ---- the conversation ---------------------------------------------------
-    let scroll_to_end = std::mem::take(&mut s.scroll_to_end);
-    ui.allocate_ui(egui::vec2(ui.available_width(), convo_h), |ui| {
+    ui.allocate_ui(egui::vec2(width, convo_h), |ui| {
         egui::ScrollArea::vertical()
             .id_salt(("agent-chat", id))
             .auto_shrink([false, false])
@@ -155,30 +161,51 @@ fn chat(app: &mut QellApp, ui: &mut egui::Ui, id: u64, in_tab: bool) {
                     ui.label(
                         RichText::new(
                             "Ask about the code, or ask for a change.\n\n\
-                         The agent works in this folder with its own model and tools. It reads files as they are \
-                         in the editor, its edits land in your tabs (and in the local history), and it asks here \
-                         before changing files or running commands.\n\n\
-                         Right-click a file, a folder or a selection → Ask Agent… to attach it.",
+                     The agent works in this folder with its own model and tools. It reads files as they are \
+                     in the editor, its edits land in your tabs (and in the local history), and it asks here \
+                     before changing files or running commands.\n\n\
+                     Right-click a file, a folder or a selection → Ask Agent… to attach it.",
                         )
                         .size(body)
                         .color(dim),
                     );
                 }
+                let mut n_prose = 0;
                 for item in &mut s.items {
                     match item {
                         Item::User { text: said, attached } => {
-                            ui.add_space(4.0);
-                            ui.horizontal_top(|ui| {
-                                ui.label(RichText::new("❯").size(body).strong().color(accent));
-                                ui.vertical(|ui| {
-                                    ui.add(egui::Label::new(RichText::new(said.as_str()).size(body).strong().color(text)).wrap());
-                                    if !attached.is_empty() {
-                                        ui.label(RichText::new(format!("with {}", attached.join(", "))).size(small).color(dim));
-                                    }
-                                });
+                            ui.add_space(6.0);
+                            egui::Frame::new().fill(band).corner_radius(4.0).inner_margin(egui::Margin::symmetric(8, 6)).show(
+                                ui,
+                                |ui| {
+                                    ui.set_width(ui.available_width());
+                                    ui.horizontal_top(|ui| {
+                                        ui.label(RichText::new("❯").size(body).strong().color(accent));
+                                        ui.vertical(|ui| {
+                                            ui.add(
+                                                egui::Label::new(RichText::new(said.as_str()).size(body).color(Color32::WHITE))
+                                                    .wrap(),
+                                            );
+                                            if !attached.is_empty() {
+                                                ui.label(
+                                                    RichText::new(format!("with {}", attached.join(", ")))
+                                                        .size(small)
+                                                        .color(accent),
+                                                );
+                                            }
+                                        });
+                                    });
+                                },
+                            );
+                            ui.add_space(2.0);
+                        }
+                        // Markdown, as the preview renders it: headings, lists, tables, code.
+                        Item::Agent(said) => {
+                            n_prose += 1;
+                            ui.push_id(("agent-md", n_prose), |ui| {
+                                egui_commonmark::CommonMarkViewer::new().show(ui, markdown, said);
                             });
                         }
-                        Item::Agent(said) => prose(ui, said, body, &mono, text, panel, border),
                         Item::Thought(said) => {
                             ui.add(egui::Label::new(RichText::new(said.trim()).size(small).italics().color(dim)).wrap());
                         }
@@ -279,9 +306,9 @@ fn chat(app: &mut QellApp, ui: &mut egui::Ui, id: u64, in_tab: bool) {
         let hint = if asking {
             "Answer above: 1, 2, 3…"
         } else if s.state == State::Working {
-            "Working… Esc stops it"
+            "Working…"
         } else {
-            "Ask the agent… (Enter sends)"
+            "Ask the agent… (Enter sends, Shift+Enter: new line)"
         };
         let input_id = ui.id().with(("agent-input", id));
         // Enter sends; taken before the text box sees it.
@@ -312,15 +339,24 @@ fn chat(app: &mut QellApp, ui: &mut egui::Ui, id: u64, in_tab: bool) {
                 });
             }
         }
-        let resp = ui.add(
-            egui::TextEdit::multiline(&mut s.input)
-                .id(input_id)
-                .hint_text(RichText::new(hint).size(body))
-                .font(FontId::proportional(body))
-                .desired_rows(rows.min(8))
-                .desired_width(f32::INFINITY)
-                .frame(false),
-        );
+        let resp = egui::ScrollArea::vertical()
+            .id_salt(("agent-input-scroll", id))
+            .max_height(input_h)
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.add(
+                    egui::TextEdit::multiline(&mut s.input)
+                        .id(input_id)
+                        .hint_text(RichText::new(hint).size(body).color(dim))
+                        .font(FontId::proportional(body))
+                        .text_color(Color32::WHITE)
+                        .desired_rows(2)
+                        // Not INFINITY: that would push the sidebar to its widest.
+                        .desired_width(ui.available_width())
+                        .frame(false),
+                )
+            })
+            .inner;
         if std::mem::take(&mut s.focus_input) {
             resp.request_focus();
         }
@@ -328,7 +364,7 @@ fn chat(app: &mut QellApp, ui: &mut egui::Ui, id: u64, in_tab: bool) {
         s.input_focused = typing;
         if s.state == State::Working
             && ui
-                .add(egui::Button::new(RichText::new("■ stop").size(small).color(dim)).frame(false))
+                .add(egui::Button::new(RichText::new("■ stop (Esc)").size(small).color(dim)).frame(false))
                 .on_hover_cursor(CursorIcon::PointingHand)
                 .clicked()
         {
@@ -519,150 +555,9 @@ pub fn diff_lines(diff: &Diff, context: usize, max: usize) -> (Vec<(char, String
     (out, more)
 }
 
-/// Split Markdown-ish text into prose and fenced code: (is code, text).
-pub fn segments(text: &str) -> Vec<(bool, String)> {
-    let mut out: Vec<(bool, String)> = Vec::new();
-    let mut code = false;
-    let mut current = String::new();
-    for line in text.split('\n') {
-        if line.trim_start().starts_with("```") {
-            if !current.trim().is_empty() {
-                out.push((code, current.trim_matches('\n').to_string()));
-            }
-            current.clear();
-            code = !code;
-            continue;
-        }
-        current.push_str(line);
-        current.push('\n');
-    }
-    if !current.trim().is_empty() {
-        out.push((code, current.trim_matches('\n').to_string()));
-    }
-    out
-}
-
-/// The agent's words: prose wrapped, code blocks in a frame of their own.
-fn prose(ui: &mut egui::Ui, said: &str, body: f32, mono: &FontId, text: Color32, panel: Color32, border: Color32) {
-    for (code, part) in segments(said) {
-        if code {
-            egui::Frame::new().fill(panel).stroke(egui::Stroke::new(1.0_f32, border)).corner_radius(4.0).inner_margin(6.0).show(
-                ui,
-                |ui| {
-                    egui::ScrollArea::horizontal().id_salt(ui.next_auto_id()).show(ui, |ui| {
-                        ui.add(egui::Label::new(RichText::new(part).font(mono.clone()).color(text)).extend().selectable(true));
-                    });
-                },
-            );
-        } else {
-            let mut job = egui::text::LayoutJob::default();
-            for (style, piece) in inline(&part) {
-                let format = match style {
-                    Inline::Plain => egui::TextFormat::simple(FontId::proportional(body), text),
-                    Inline::Strong => egui::TextFormat::simple(FontId::proportional(body), Color32::WHITE),
-                    Inline::Code => egui::TextFormat { background: panel, ..egui::TextFormat::simple(mono.clone(), text) },
-                };
-                job.append(&piece, 0.0, format);
-            }
-            ui.add(egui::Label::new(job).wrap().selectable(true));
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Inline {
-    Plain,
-    Strong,
-    Code,
-}
-
-/// The little Markdown agents write inline: `**strong**`, `` `code` `` and
-/// `# headings`, as styled pieces. Anything unclosed stays as typed.
-pub fn inline(text: &str) -> Vec<(Inline, String)> {
-    let mut out: Vec<(Inline, String)> = Vec::new();
-    let mut push = |style: Inline, piece: &str| {
-        if piece.is_empty() {
-            return;
-        }
-        match out.last_mut() {
-            Some((s, t)) if *s == style => t.push_str(piece),
-            _ => out.push((style, piece.to_string())),
-        }
-    };
-    for (n, line) in text.split('\n').enumerate() {
-        if n > 0 {
-            push(Inline::Plain, "\n");
-        }
-        let heading = line.trim_start_matches('#');
-        if heading.len() < line.len() && heading.starts_with(' ') {
-            push(Inline::Strong, heading.trim_start());
-            continue;
-        }
-        let mut rest = line;
-        while !rest.is_empty() {
-            let next = [("**", Inline::Strong), ("`", Inline::Code)]
-                .into_iter()
-                .filter_map(|(mark, style)| {
-                    let start = rest.find(mark)?;
-                    let len = rest[start + mark.len()..].find(mark)?;
-                    (len > 0).then_some((start, mark.len(), len, style))
-                })
-                .min_by_key(|(start, ..)| *start);
-            match next {
-                Some((start, m, len, style)) => {
-                    push(Inline::Plain, &rest[..start]);
-                    push(style, &rest[start + m..start + m + len]);
-                    rest = &rest[start + 2 * m + len..];
-                }
-                None => {
-                    push(Inline::Plain, rest);
-                    break;
-                }
-            }
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn prose_and_code_fences() {
-        let s = segments("Here:\n\n```go\nx := 1\n```\nDone.\n```\nunclosed");
-        assert_eq!(
-            s,
-            [
-                (false, "Here:".to_string()),
-                (true, "x := 1".to_string()),
-                (false, "Done.".to_string()),
-                (true, "unclosed".to_string())
-            ]
-        );
-        assert_eq!(segments("just text"), [(false, "just text".to_string())]);
-        assert!(segments("").is_empty());
-    }
-
-    #[test]
-    fn inline_strong_code_and_headings() {
-        use Inline::*;
-        assert_eq!(
-            inline("Now **incl. VAT** in `Receipt`."),
-            [
-                (Plain, "Now ".to_string()),
-                (Strong, "incl. VAT".to_string()),
-                (Plain, " in ".to_string()),
-                (Code, "Receipt".to_string()),
-                (Plain, ".".to_string())
-            ]
-        );
-        assert_eq!(
-            inline("## Plan\n2 ** 3 and a ` tick"),
-            [(Strong, "Plan".to_string()), (Plain, "\n2 ** 3 and a ` tick".to_string())]
-        );
-        assert_eq!(inline("#hashtag é**ü**"), [(Plain, "#hashtag é".to_string()), (Strong, "ü".to_string())]);
-    }
 
     #[test]
     fn diff_shows_changes_with_context_and_a_cap() {
