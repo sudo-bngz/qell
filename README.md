@@ -48,6 +48,9 @@ you ask.
 - **Tasks** — `make`, npm, just or your own `.qell/tasks.toml` commands,
   picked with `Ctrl/⌘+Shift+B` and run in a terminal tab.
   → [Tasks](https://sudo-bngz.github.io/qell/docs/tasks.html)
+- **Agent chat** — opencode, Claude Code or any ACP agent you installed,
+  in the sidebar or a tab: it reads, proposes and — when you allow it —
+  edits. → [Agent chat](https://sudo-bngz.github.io/qell/docs/agent.html)
 - **Terminal** — Alacritty's core, with tabs and shells that come back.
   → [Terminal](https://sudo-bngz.github.io/qell/docs/terminal.html)
 - **Kubernetes and AWS** — k9s-style views driven by your own `kubectl` and
@@ -99,6 +102,7 @@ crates/
   qell-term      the terminal (alacritty_terminal)
   qell-k8s       reading a cluster through kubectl
   qell-aws       reading an AWS account through the aws CLI
+  qell-acp       Agent Client Protocol client, for the agent chat
   qell-table     the table both cloud views list
   qell-plugins   Wasmtime host and the plugin ABI
   qell-app       the egui/eframe application

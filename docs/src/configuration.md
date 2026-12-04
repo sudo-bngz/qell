@@ -139,3 +139,18 @@ keep_days = 30              # days a version is kept
 max_per_file = 100          # versions kept per file, the newest
 max_file_kb = 1024          # bigger files aren't kept
 ```
+
+## Agent chat
+
+`[agent]` — see [Agent chat](agent.md):
+
+```toml
+[agent]
+default = "opencode"        # the agent new sessions use; empty: the first one found
+
+[agent.agents]              # name = command that starts the agent speaking ACP
+local = "opencode acp --model ollama/qwen2.5-coder"
+```
+
+`opencode` (`opencode acp`) and Claude Code (`claude-agent-acp`) are found
+in your `PATH` without being listed.

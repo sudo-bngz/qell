@@ -18,6 +18,7 @@
 - [Terminal](terminal.md)
 - [Running tests](tests.md)
 - [Tasks](tasks.md)
+- [Agent chat](agent.md)
 - [Daily log](journal.md)
 
 # Cloud

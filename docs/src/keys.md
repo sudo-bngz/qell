@@ -67,6 +67,7 @@ command is also in the palette (`Ctrl/⌘+Shift+P`), with its shortcut.
 | Quick fix | `Ctrl+.` |
 | Run test at cursor | `Ctrl+Alt+T` |
 | Run task | `Ctrl+Shift+B` |
+| Agent chat | `Ctrl+Shift+I` |
 | Git blame | `Ctrl+Alt+B` |
 
 ## Terminal

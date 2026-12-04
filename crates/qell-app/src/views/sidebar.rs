@@ -618,6 +618,10 @@ fn entry_menu(app: &mut QellApp, ui: &mut egui::Ui, path: &Path, folder_id: Opti
         app.open_file(path.to_path_buf());
         ui.close();
     }
+    if ui.button("Ask Agent About This…").clicked() {
+        app.ask_agent_about(path.to_path_buf());
+        ui.close();
+    }
     ui.separator();
     if ui.button(reveal_label()).clicked() {
         app.reveal_in_file_manager(path);
@@ -698,6 +702,7 @@ pub fn show(app: &mut QellApp, ctx: &Context) {
             match app.sidebar_view {
                 SidebarView::SourceControl => return super::scm::show_contents(app, ui),
                 SidebarView::Search => return super::search::show_contents(app, ui),
+                SidebarView::Agent => return super::agent::show_contents(app, ui),
                 SidebarView::Explorer => {}
             }
             ui.horizontal(|ui| {
@@ -800,8 +805,42 @@ pub fn show_activity_bar(app: &mut QellApp, ctx: &Context) {
                 }
                 cluster_button(app, ui);
                 aws_button(app, ui);
+                agent_button(app, ui);
             });
         });
+}
+
+/// The chat with a coding agent: a speech bubble holding a prompt, with
+/// a dot when an agent waits for an answer.
+fn agent_button(app: &mut QellApp, ui: &mut egui::Ui) {
+    let open = app.show_sidebar && app.sidebar_view == SidebarView::Agent;
+    let color = if open { app.palette.text } else { app.palette.text_dim };
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(44.0, 44.0), egui::Sense::click());
+    let resp = resp.on_hover_text("Agent chat (Ctrl+Shift+I)").on_hover_cursor(egui::CursorIcon::PointingHand);
+    let painter = ui.painter_at(rect);
+    let c = rect.center();
+    let stroke = egui::Stroke::new(if open { 1.6_f32 } else { 1.3_f32 }, color);
+    let bubble = egui::Rect::from_center_size(c - egui::vec2(0.0, 1.5), egui::vec2(22.0, 16.0));
+    painter.rect_stroke(bubble, 4.0, stroke, egui::StrokeKind::Middle);
+    // The tail, bottom left.
+    let (a, b, tip) = (
+        bubble.left_bottom() + egui::vec2(4.0, 0.0),
+        bubble.left_bottom() + egui::vec2(9.0, 0.0),
+        bubble.left_bottom() + egui::vec2(4.0, 5.0),
+    );
+    painter.line_segment([a, tip], stroke);
+    painter.line_segment([tip, b], stroke);
+    // A prompt inside: ❯ _
+    let p = bubble.center() - egui::vec2(5.5, 0.0);
+    painter.line_segment([p + egui::vec2(-1.5, -3.0), p + egui::vec2(1.5, 0.0)], stroke);
+    painter.line_segment([p + egui::vec2(1.5, 0.0), p + egui::vec2(-1.5, 3.0)], stroke);
+    painter.line_segment([p + egui::vec2(5.0, 3.0), p + egui::vec2(10.0, 3.0)], stroke);
+    if app.agents.asking() > 0 {
+        painter.circle_filled(rect.center() + egui::vec2(11.0, -9.0), 3.5, app.palette.accent);
+    }
+    if resp.clicked() {
+        app.pending_commands.push(crate::commands::Command::ToggleAgent);
+    }
 }
 
 /// The AWS mark, under the helm: opens and closes the AWS view. The glyph

@@ -22,6 +22,8 @@ pub struct Document {
     pub line_marks: Vec<LineMark>,
     /// Tab title instead of the file name (diffs: "main.tf (f71c98)").
     pub label: Option<String>,
+    /// A chat session with a coding agent shown in this tab (its id).
+    pub agent: Option<u64>,
     /// A version from the local history, compared with the file now:
     /// (the file, the version's copy).
     pub history_of: Option<(PathBuf, PathBuf)>,
@@ -274,6 +276,7 @@ impl Document {
             line_marks: Vec::new(),
             label: None,
             history_of: None,
+            agent: None,
             from_cluster: false,
             preview: false,
             media: None,

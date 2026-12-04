@@ -187,6 +187,10 @@ fn show_pane(app: &mut QellApp, ui: &mut egui::Ui, ctx: &Context) {
     if super::media::show(app, ui, ctx) {
         return;
     }
+    // A chat session with a coding agent, as a tab.
+    if super::agent::show_tab(app, ui) {
+        return;
+    }
     show_manifest_bar(app, ui);
     show_disk_bar(app, ui);
     if app.config.vim_mode && !app.pane_inactive {
@@ -1820,6 +1824,7 @@ fn show_editor(app: &mut QellApp, ui: &mut egui::Ui) {
         Some(EditorMenu::Definition) => app.go_to_definition(),
         Some(EditorMenu::References) => app.find_references(),
         Some(EditorMenu::FindInFiles) => app.pending_commands.push(Command::ShowSearch),
+        Some(EditorMenu::AskAgent) => app.pending_commands.push(Command::AgentAskSelection),
         Some(EditorMenu::Copy) => ui.ctx().copy_text(copy_text(&app.docs[doc_idx].buffer)),
         Some(EditorMenu::Cut) => {
             let t = cut(&mut app.docs[doc_idx].buffer);
@@ -1914,6 +1919,7 @@ enum EditorMenu {
     Definition,
     References,
     FindInFiles,
+    AskAgent,
     Cut,
     Copy,
     Paste,
@@ -2022,6 +2028,7 @@ fn editor_menu(ui: &mut egui::Ui, choice: &mut Option<EditorMenu>, read_only: bo
     item(ui, "Go to Definition", cmd(Command::GoToDefinition), true, EditorMenu::Definition);
     item(ui, "Find All References", cmd(Command::FindReferences), true, EditorMenu::References);
     item(ui, "Find in Files", cmd(Command::ShowSearch), true, EditorMenu::FindInFiles);
+    item(ui, "Ask Agent About This…", String::new(), true, EditorMenu::AskAgent);
     ui.separator();
     item(ui, "Cut", key(Key::X), !read_only, EditorMenu::Cut);
     item(ui, "Copy", key(Key::C), true, EditorMenu::Copy);
