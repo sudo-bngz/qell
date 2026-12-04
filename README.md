@@ -13,7 +13,7 @@ off-white, one monospace font, no decoration. One native window holds a file
 tree, your code, a terminal and the tools of backend and infrastructure work
 — language servers, git, tests, Kubernetes and AWS — all from the keyboard.
 
-> **Preview (0.1).** Used every day by its author for Go, Rust, TypeScript
+> **Preview (0.2).** Used every day by its author for Go, Rust, TypeScript
 > and Terraform. It backs up unsaved work and writes a crash report if
 > something breaks, but expect rough edges — please
 > [open an issue](https://github.com/sudo-bngz/qell/issues) when you hit one.

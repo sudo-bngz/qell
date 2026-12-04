@@ -3,7 +3,7 @@
 All notable changes to Qell. Versions follow [Semantic Versioning](https://semver.org);
 0.x releases are previews, and things may still change between them.
 
-## [Unreleased]
+## [0.2.0] — 2026-12-04
 
 ### Added
 
