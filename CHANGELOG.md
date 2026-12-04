@@ -10,6 +10,14 @@ All notable changes to Qell. Versions follow [Semantic Versioning](https://semve
 - **Homebrew**: `brew install --cask sudo-bngz/tap/qell` on macOS, with a
   `qell` command in the `PATH`. The cask follows each published release.
 
+### Fixed
+
+- **zsh history in Qell's terminal**: on macOS, Qell's shells kept a
+  history of their own instead of yours, so commands typed elsewhere weren't
+  there and those typed in Qell weren't kept. The daily log's shell hook
+  started zsh from a folder of Qell's, and macOS's `/etc/zshrc` put the
+  history file there.
+
 ## [0.2.0] — 2026-12-04
 
 ### Added

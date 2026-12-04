@@ -269,6 +269,13 @@ __qell_prompt() {
 PROMPT_COMMAND="__qell_prompt${PROMPT_COMMAND:+; $PROMPT_COMMAND}"
 "#;
 
+/// The system's startup files run while `ZDOTDIR` is the wrapper's folder,
+/// and macOS's /etc/zshrc sets `HISTFILE=${ZDOTDIR:-$HOME}/.zsh_history`:
+/// the history would be the wrapper's, not yours. Put it back where your
+/// zsh keeps it (VS Code's shell integration does the same).
+const ZSH_HISTFILE: &str = r#"[[ -z "$HISTFILE" || "$HISTFILE" == "$ZDOTDIR"/* ]] && HISTFILE="${QELL_USER_ZDOTDIR:-$HOME}/.zsh_history"
+"#;
+
 /// The startup files that wrap the user's own (zsh reads them from
 /// `ZDOTDIR`): each loads the user's file, the `.zshrc` then adds the hook.
 fn zsh_files() -> [(&'static str, String); 4] {
@@ -283,7 +290,7 @@ fn zsh_files() -> [(&'static str, String); 4] {
         (
             ".zshrc",
             format!(
-                "ZDOTDIR=\"${{QELL_USER_ZDOTDIR:-$HOME}}\"\n[[ -f \"$ZDOTDIR/.zshrc\" ]] && source \"$ZDOTDIR/.zshrc\"\n{ZSH_HOOK}"
+                "{ZSH_HISTFILE}ZDOTDIR=\"${{QELL_USER_ZDOTDIR:-$HOME}}\"\n[[ -f \"$ZDOTDIR/.zshrc\" ]] && source \"$ZDOTDIR/.zshrc\"\n{ZSH_HOOK}"
             ),
         ),
         // Read after .zshrc for login shells; ZDOTDIR is the user's again.
@@ -337,6 +344,50 @@ pub fn integrate(shell: &str) -> Option<(Argv, Vec<(String, String)>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Run an interactive zsh through the wrapper and print `$HISTFILE`,
+    /// with `/etc/zshrc` simulated by `system` (sourced where it would be).
+    #[cfg(unix)]
+    fn zsh_histfile(home: &Path, system: &str, user_rc: &str) -> Option<String> {
+        if std::process::Command::new("zsh").arg("-fc").arg("true").output().is_err() {
+            return None; // no zsh here
+        }
+        let wrap = home.join("wrap");
+        std::fs::create_dir_all(&wrap).unwrap();
+        for (file, text) in zsh_files() {
+            // The system's /etc/zshrc runs just before the wrapper's .zshrc.
+            let text = if file == ".zshrc" { format!("{system}\n{text}") } else { text };
+            std::fs::write(wrap.join(file), text).unwrap();
+        }
+        std::fs::write(home.join(".zshrc"), user_rc).unwrap();
+        let out = std::process::Command::new("zsh")
+            .args(["-d", "-i", "-c", "print -r -- $HISTFILE"])
+            .env("HOME", home)
+            .env("ZDOTDIR", &wrap)
+            .env("QELL_USER_ZDOTDIR", home)
+            .env_remove("HISTFILE")
+            .output()
+            .unwrap();
+        Some(String::from_utf8_lossy(&out.stdout).lines().last().unwrap_or_default().to_string())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn zsh_keeps_the_users_history() {
+        let home = std::env::temp_dir().join(format!("qell-zsh-history-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(&home).unwrap();
+        let mine = format!("{}/.zsh_history", home.display());
+        // macOS: /etc/zshrc points HISTFILE at ZDOTDIR, the wrapper's.
+        let macos = "HISTFILE=${ZDOTDIR:-$HOME}/.zsh_history";
+        let Some(got) = zsh_histfile(&home, macos, "") else { return };
+        assert_eq!(got, mine);
+        // oh-my-zsh keeps a HISTFILE already set.
+        assert_eq!(zsh_histfile(&home, macos, "[ -z \"$HISTFILE\" ] && HISTFILE=/elsewhere").unwrap(), mine);
+        // Your own choice wins.
+        assert_eq!(zsh_histfile(&home, macos, "HISTFILE=/my/history").unwrap(), "/my/history");
+        let _ = std::fs::remove_dir_all(&home);
+    }
 
     #[test]
     fn secrets_are_masked() {
