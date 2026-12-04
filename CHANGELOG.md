@@ -3,6 +3,13 @@
 All notable changes to Qell. Versions follow [Semantic Versioning](https://semver.org);
 0.x releases are previews, and things may still change between them.
 
+## [Unreleased]
+
+### Added
+
+- **Homebrew**: `brew install --cask sudo-bngz/tap/qell` on macOS, with a
+  `qell` command in the `PATH`. The cask follows each published release.
+
 ## [0.2.0] — 2026-12-04
 
 ### Added
