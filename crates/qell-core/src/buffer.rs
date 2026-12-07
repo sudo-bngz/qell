@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use ropey::Rope;
 
 use crate::history::{Edit, History};
-use crate::position::{Cursor, Position};
+use crate::position::{Cursor, Position, Selection};
 
 /// Something that changed in the buffer, in a form a language server can
 /// consume (`textDocument/didChange` wants exactly this).
@@ -450,6 +450,113 @@ impl Buffer {
         self.history.commit();
     }
 
+    /// Whether a selection spans lines (Tab then indents them as a block).
+    pub fn selects_lines(&self) -> bool {
+        self.cursors().iter().any(|c| c.selection.anchor.line != c.selection.head.line)
+    }
+
+    /// The lines the cursors touch, in order, once each. A selection that
+    /// ends at the very start of a line leaves that line out, as editors do.
+    fn touched_lines(&self) -> Vec<usize> {
+        let mut lines: Vec<usize> = Vec::new();
+        for c in self.cursors() {
+            let (s, e) = c.selection.ordered();
+            let last = if e.line > s.line && e.col == 0 { e.line - 1 } else { e.line };
+            lines.extend(s.line..=last);
+        }
+        lines.sort_unstable();
+        lines.dedup();
+        lines
+    }
+
+    /// What one level of indentation is in this file: a tab when most of
+    /// its indented lines start with one (Go, Makefiles…), else spaces.
+    pub fn indent_unit(&self, tab_size: usize) -> String {
+        let (mut tabs, mut spaces) = (0, 0);
+        for line in self.rope.lines().take(2000) {
+            match line.chars().next() {
+                Some('\t') => tabs += 1,
+                Some(' ') => spaces += 1,
+                _ => {}
+            }
+        }
+        if tabs > spaces {
+            "\t".to_string()
+        } else {
+            " ".repeat(tab_size.max(1))
+        }
+    }
+
+    /// Tab on a selection: one level of indentation (see [`Self::indent_unit`])
+    /// at the start of every touched line (blank lines left alone), the
+    /// selections moving with their text. One undo step.
+    pub fn indent_lines(&mut self, tab_size: usize) {
+        let unit = self.indent_unit(tab_size);
+        let n = unit.chars().count() as isize;
+        let shifts: Vec<(usize, isize)> =
+            self.touched_lines().into_iter().filter(|&l| !self.line(l).trim().is_empty()).map(|l| (l, n)).collect();
+        self.shift_lines(&shifts, &unit);
+    }
+
+    /// Shift+Tab: up to `tab_size` spaces (or one tab) off the start of
+    /// every touched line, the selections moving with their text. One undo
+    /// step.
+    pub fn outdent_lines(&mut self, tab_size: usize) {
+        let shifts: Vec<(usize, isize)> = self
+            .touched_lines()
+            .into_iter()
+            .filter_map(|l| {
+                let line = self.line(l);
+                let n = if line.starts_with('\t') { 1 } else { line.chars().take_while(|c| *c == ' ').count().min(tab_size) };
+                (n > 0).then_some((l, -(n as isize)))
+            })
+            .collect();
+        self.shift_lines(&shifts, "");
+    }
+
+    /// Add `unit` (positive) or remove n leading characters (negative) per line.
+    fn shift_lines(&mut self, shifts: &[(usize, isize)], unit: &str) {
+        if shifts.is_empty() {
+            return;
+        }
+        let by_line = |line: usize| shifts.iter().find(|(l, _)| *l == line).map_or(0, |(_, n)| *n);
+        let moved = |p: Position| {
+            let n = by_line(p.line);
+            let col = if n >= 0 {
+                if p.col == 0 && n > 0 {
+                    0
+                } else {
+                    p.col + n as usize
+                }
+            } else {
+                p.col.saturating_sub((-n) as usize)
+            };
+            Position::new(p.line, col)
+        };
+        let cursors: Vec<Cursor> = self
+            .cursors()
+            .into_iter()
+            .map(|c| {
+                // A selection starting at column 0 keeps the whole line.
+                let (a, h) = (c.selection.anchor, c.selection.head);
+                Cursor { selection: Selection { anchor: moved(a), head: moved(h) }, goal_col: None }
+            })
+            .collect();
+        self.history.commit();
+        self.history.begin_keystroke(false);
+        for &(line, n) in shifts.iter().rev() {
+            let at = self.pos_to_char(Position::new(line, 0));
+            if n > 0 {
+                self.apply(at, 0, unit, true);
+            } else {
+                self.apply(at, (-n) as usize, "", true);
+            }
+        }
+        self.history.end_keystroke(false);
+        self.history.commit();
+        self.set_cursors(cursors);
+    }
+
     /// The selected text; with several cursors, one line per selection.
     pub fn selected_text(&self) -> String {
         if self.extra.is_empty() {
@@ -831,6 +938,62 @@ impl Buffer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn select(b: &mut Buffer, from: (usize, usize), to: (usize, usize)) {
+        b.cursor.selection.anchor = Position::new(from.0, from.1);
+        b.cursor.selection.head = Position::new(to.0, to.1);
+    }
+
+    #[test]
+    fn tab_and_shift_tab_shift_a_block() {
+        let mut b = Buffer::from_text("fn a() {\nlet x = 1;\n\nlet y = 2;\n}\n", None);
+        // Lines 1 to 3, the selection ending mid-line.
+        select(&mut b, (1, 2), (3, 5));
+        assert!(b.selects_lines());
+        b.indent_lines(4);
+        assert_eq!(b.text(), "fn a() {\n    let x = 1;\n\n    let y = 2;\n}\n");
+        // The selection moved with the text.
+        assert_eq!((b.cursor.selection.anchor, b.cursor.selection.head), (Position::new(1, 6), Position::new(3, 9)));
+        b.outdent_lines(4);
+        assert_eq!(b.text(), "fn a() {\nlet x = 1;\n\nlet y = 2;\n}\n");
+        // Outdenting again changes nothing: no leading spaces left.
+        b.outdent_lines(4);
+        assert_eq!(b.text(), "fn a() {\nlet x = 1;\n\nlet y = 2;\n}\n");
+        // One undo step each.
+        b.undo();
+        assert_eq!(b.text(), "fn a() {\n    let x = 1;\n\n    let y = 2;\n}\n");
+    }
+
+    #[test]
+    fn a_selection_ending_at_column_zero_leaves_that_line() {
+        let mut b = Buffer::from_text("a\nb\nc\n", None);
+        select(&mut b, (0, 0), (2, 0));
+        b.indent_lines(2);
+        assert_eq!(b.text(), "  a\n  b\nc\n");
+        // Whole lines stay selected from column 0.
+        assert_eq!(b.cursor.selection.anchor, Position::new(0, 0));
+    }
+
+    #[test]
+    fn tab_indented_files_get_tabs() {
+        let mut b = Buffer::from_text("func f() {\n\ttotal := 0\n\tfor {\n\t\tx()\n\t}\n}\n", None);
+        assert_eq!(b.indent_unit(4), "\t");
+        select(&mut b, (1, 1), (3, 3));
+        b.indent_lines(4);
+        assert_eq!(b.text(), "func f() {\n\t\ttotal := 0\n\t\tfor {\n\t\t\tx()\n\t}\n}\n");
+        b.outdent_lines(4);
+        b.outdent_lines(4);
+        assert_eq!(b.text(), "func f() {\ntotal := 0\nfor {\n\tx()\n\t}\n}\n");
+        assert_eq!(Buffer::from_text("a\n    b\n", None).indent_unit(2), "  ");
+    }
+
+    #[test]
+    fn outdent_takes_what_there_is() {
+        let mut b = Buffer::from_text("  two\n\tone tab\n      six\n", None);
+        select(&mut b, (0, 0), (2, 3));
+        b.outdent_lines(4);
+        assert_eq!(b.text(), "two\none tab\n  six\n");
+    }
 
     #[test]
     fn a_line_past_the_end_is_empty() {

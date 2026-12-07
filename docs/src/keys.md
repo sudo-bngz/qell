@@ -45,6 +45,7 @@ command is also in the palette (`Ctrl/⌘+Shift+P`), with its shortcut.
 | Select all occurrences | `Ctrl+Shift+L` |
 | Add cursor above / below | `Ctrl+Alt+↑` / `Ctrl+Alt+↓` (`⌥⌘↑` / `⌥⌘↓`) |
 | Add or remove a cursor | `Alt`+click |
+| Indent / outdent the selected lines | `Tab` / `Shift+Tab` |
 | Toggle comment | `Ctrl+/` |
 | Format | `Shift+Alt+F` |
 | Fold / unfold | `Ctrl+Alt+[` / `Ctrl+Alt+]` |

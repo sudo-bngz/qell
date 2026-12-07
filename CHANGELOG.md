@@ -3,6 +3,16 @@
 All notable changes to Qell. Versions follow [Semantic Versioning](https://semver.org);
 0.x releases are previews, and things may still change between them.
 
+## [Unreleased]
+
+### Fixed
+
+- **Shift+Tab on a selection deleted it** on macOS (the key also arrives
+  as a control character, which was typed over the selection). Tab and
+  Shift+Tab now indent and outdent every selected line as a block, as one
+  undo step, keeping the selection; tab-indented files (Go, Makefiles)
+  get a tab rather than spaces.
+
 ## [0.2.2] — 2026-12-04
 
 ### Changed

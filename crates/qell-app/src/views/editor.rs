@@ -804,9 +804,10 @@ fn show_editor(app: &mut QellApp, ui: &mut egui::Ui) {
                 let mut used = true;
                 match ev {
                     Event::Text(t) => {
-                        // Ctrl/Cmd combos are commands, not text.
+                        // Ctrl/Cmd combos are commands, not text; nor are
+                        // control characters (macOS sends Shift+Tab as U+0019).
                         let mods = ui.input(|i| i.modifiers);
-                        if (mods.ctrl && !mods.alt) || mods.mac_cmd {
+                        if (mods.ctrl && !mods.alt) || mods.mac_cmd || t.chars().all(char::is_control) {
                             used = false;
                         } else {
                             // A bracket or quote may bring its other half.
@@ -961,7 +962,13 @@ fn show_editor(app: &mut QellApp, ui: &mut egui::Ui) {
                             }
                             Key::Tab => {
                                 if ext {
-                                    dedent_line(b, tab_size);
+                                    // Shift+Tab: the selected lines, or the cursor's.
+                                    b.outdent_lines(tab_size);
+                                } else if b.selects_lines() {
+                                    b.indent_lines(tab_size);
+                                } else if b.indent_unit(tab_size) == "\t" {
+                                    // A tab-indented file (Go…) gets a tab.
+                                    b.insert("\t");
                                 } else {
                                     let col = b.cursor.head().col;
                                     let n = tab_size - (col % tab_size);
@@ -2158,18 +2165,6 @@ fn copy_text(b: &Buffer) -> String {
         format!("{}\n", b.line(l))
     } else {
         b.selected_text()
-    }
-}
-
-fn dedent_line(b: &mut Buffer, tab_size: usize) {
-    let l = b.cursor.head().line;
-    let line = b.line(l);
-    let leading = line.chars().take_while(|c| *c == ' ').count();
-    let remove = leading.min(tab_size);
-    if remove > 0 {
-        let head = b.cursor.head();
-        b.replace_range(Position::new(l, 0), Position::new(l, remove), "");
-        b.set_cursor(Position::new(l, head.col.saturating_sub(remove)), false);
     }
 }
 
