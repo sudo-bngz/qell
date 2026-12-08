@@ -36,7 +36,8 @@ His eyes follow the pointer, and he blinks.
 
 Cody never talks on a timer. He may make **one short remark** when
 something happens — you **save** a file, a **test run** ends, you
-**commit** — and at most once every five minutes (`every_minutes`).
+**commit**, a **command finishes in Qell's terminal** — and at most once
+every five minutes (`every_minutes`).
 **Quiet mode** (*Cody: Toggle Quiet Mode*) keeps the faces and stops the
 remarks: he then speaks only when you ask.
 
@@ -49,6 +50,12 @@ the open file, with its name. Files that look like secrets — `.env`,
 or *credential* — are never sent. Nothing else leaves the editor, and
 nothing at all while he is dismissed.
 
+For a terminal command he gets the command line (secrets masked, as in
+the [daily log](journal.md)), its folder, how long it took and whether it
+failed — not its output. `ls`, `cd` and the like are passed over. This
+uses the daily log's shell integration, so it works in the zsh or bash
+Qell starts; `commands = false` turns it off.
+
 He talks through a command that reads a prompt and prints an answer; with
 none of his own, he borrows the [daily log](journal.md)'s (its `command`,
 else its API key). A local model keeps everything on your machine.
@@ -60,6 +67,7 @@ quiet = false               # true: he speaks only when asked
 every_minutes = 5           # at most one unprompted remark in this long
 command = "ollama run llama3.1"   # or "claude -p"; empty: the daily log's
 language = "English"        # the language he speaks
+commands = true             # he may remark on the commands you run in the terminal
 ```
 
 With no LLM configured, Cody still makes faces, and tells you how to give
