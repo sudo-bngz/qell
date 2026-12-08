@@ -28,11 +28,21 @@ pub struct CompanionConfig {
     pub command: String,
     /// The language Cody speaks.
     pub language: String,
+    /// He may remark on the commands you run in Qell's terminals (needs
+    /// the daily log's shell integration).
+    pub commands: bool,
 }
 
 impl Default for CompanionConfig {
     fn default() -> Self {
-        Self { enabled: false, quiet: false, every_minutes: 5, command: String::new(), language: "English".into() }
+        Self {
+            enabled: false,
+            quiet: false,
+            every_minutes: 5,
+            command: String::new(),
+            language: "English".into(),
+            commands: true,
+        }
     }
 }
 
@@ -70,8 +80,20 @@ impl Mood {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Happening {
     Saved(PathBuf),
-    Tests { ok: bool, passed: usize, failed: usize, failures: Vec<String> },
+    Tests {
+        ok: bool,
+        passed: usize,
+        failed: usize,
+        failures: Vec<String>,
+    },
     Committed(String),
+    /// A command finished in one of Qell's terminals.
+    Ran {
+        line: String,
+        status: i32,
+        secs: i64,
+        dir: PathBuf,
+    },
 }
 
 impl Happening {
@@ -82,16 +104,25 @@ impl Happening {
             Happening::Tests { ok: true, .. } => Some(Mood::Happy),
             Happening::Tests { ok: false, .. } => Some(Mood::Worried),
             Happening::Committed(_) => Some(Mood::Proud),
+            Happening::Ran { status, secs, .. } => match (*status, *secs) {
+                (0, s) if s >= 30 => Some(Mood::Happy),
+                (0, _) => None,
+                // Ctrl+C (130) is your choice, not bad news.
+                (130, _) => None,
+                _ => Some(Mood::Worried),
+            },
         }
     }
 
-    /// Which is most worth a remark: failing tests, a commit, passing
-    /// tests, then a save.
+    /// Which is most worth a remark: failing tests, a failed command, a
+    /// commit, passing tests or a command, then a save.
     fn weight(&self) -> u8 {
         match self {
-            Happening::Tests { ok: false, .. } => 3,
-            Happening::Committed(_) => 2,
-            Happening::Tests { ok: true, .. } => 1,
+            Happening::Tests { ok: false, .. } => 5,
+            Happening::Ran { status, .. } if *status != 0 && *status != 130 => 4,
+            Happening::Committed(_) => 3,
+            Happening::Tests { ok: true, .. } => 2,
+            Happening::Ran { .. } => 1,
             Happening::Saved(_) => 0,
         }
     }
@@ -148,6 +179,18 @@ pub fn remark_prompt(what: &Happening, code: Option<&Code>, language: &str) -> S
             "The user's tests just failed ({failed} failed){}. In ONE short line, encourage them, with a hint if you see the cause.",
             if failures.is_empty() { String::new() } else { format!(":\n{}", failures.join("\n")) }
         ),
+        Happening::Ran { line, status, secs, dir } => {
+            let how = match *status {
+                0 => format!("It succeeded after {secs}s."),
+                130 => format!("They interrupted it after {secs}s."),
+                n => format!("It failed with exit status {n} after {secs}s."),
+            };
+            format!(
+                "The user just ran this command in the terminal, in {}:\n{line}\n{how} Make ONE short remark: a useful tip \
+                 (a shorter flag, a safer or faster way, the likely cause if it failed) or a light joke about it.",
+                dir.display()
+            )
+        }
         Happening::Committed(summary) => {
             format!("The user just made a git commit: \"{summary}\". React in ONE short line; teasing the message kindly is fine.")
         }
@@ -214,6 +257,10 @@ pub struct Companion {
     /// Noted from places that only have `&self`.
     happenings: RefCell<Vec<Happening>>,
     last_errors: usize,
+    /// How much of the terminals' command record has been seen, and when
+    /// it was last looked at.
+    commands_seen: Option<u64>,
+    commands_at: Option<Instant>,
     /// The last key or click, for falling asleep.
     pub active_at: Option<Instant>,
     loaded: bool,
@@ -240,6 +287,30 @@ impl Companion {
         self.mood_until = Some(Instant::now() + stay);
         self.bubble = Some(Bubble { until: Some(Instant::now() + stay), text });
     }
+}
+
+/// The commands added to the record since it was `seen` bytes long, and
+/// its length now. The first look (`None`) only takes the length.
+pub fn new_commands(path: &Path, seen: Option<u64>) -> (Vec<crate::activity::Command>, u64) {
+    use std::io::{Read, Seek, SeekFrom};
+    let len = std::fs::metadata(path).map_or(0, |m| m.len());
+    let Some(seen) = seen.filter(|s| *s < len) else { return (Vec::new(), len) };
+    let mut text = String::new();
+    let read = std::fs::File::open(path).and_then(|mut f| {
+        f.seek(SeekFrom::Start(seen))?;
+        f.take(64 * 1024).read_to_string(&mut text)
+    });
+    if read.is_err() {
+        return (Vec::new(), len);
+    }
+    (crate::activity::parse_commands(&text), len)
+}
+
+/// The command of a batch worth a remark: the last one that isn't `ls`,
+/// `cd` and the like.
+pub fn notable(commands: &[crate::activity::Command]) -> Option<Happening> {
+    let c = commands.iter().rev().find(|c| !crate::journal::trivial(&c.line))?;
+    Some(Happening::Ran { line: c.line.clone(), status: c.status, secs: (c.end - c.start).max(0), dir: c.dir.clone() })
 }
 
 fn pos_file() -> PathBuf {
@@ -347,12 +418,23 @@ impl crate::app::QellApp {
 
     /// Each frame: faces for what happened, maybe a remark, the LLM's answer.
     pub(crate) fn poll_companion(&mut self, ctx: &egui::Context) {
-        let happenings: Vec<Happening> = std::mem::take(&mut *self.companion.happenings.borrow_mut());
+        let mut happenings: Vec<Happening> = std::mem::take(&mut *self.companion.happenings.borrow_mut());
         if !self.config.companion.enabled {
             self.companion.typing = false;
+            self.companion.commands_seen = None;
             return;
         }
         let now = Instant::now();
+        // Commands finished in Qell's terminals, as their hook records them:
+        // a look at the record's size when a frame is drawn anyway, at most
+        // once a second.
+        let watch = self.config.companion.commands && self.config.journal.enabled && self.config.journal.shell_integration;
+        if watch && self.companion.commands_at.is_none_or(|t| now.duration_since(t) >= Duration::from_secs(1)) {
+            self.companion.commands_at = Some(now);
+            let (new, len) = new_commands(&crate::activity::commands_path(), self.companion.commands_seen);
+            self.companion.commands_seen = Some(len);
+            happenings.extend(notable(&new));
+        }
         if !self.companion.loaded {
             self.companion.loaded = true;
             if let Ok(v) =
@@ -415,6 +497,7 @@ impl crate::app::QellApp {
                     Happening::Saved(p) if is_private(p) => None,
                     Happening::Saved(_) => self.companion_code(),
                     Happening::Tests { ok: false, .. } => self.companion_code(),
+                    // A command speaks for itself.
                     _ => None,
                 };
                 // A save of a file that can't be shown isn't worth a call.
@@ -496,6 +579,44 @@ mod tests {
         assert!(remark_prompt(&Happening::Committed("fix(api): totals".into()), None, "English").contains("fix(api): totals"));
         assert!(ask_prompt("  ", Some(&code), "English").contains("What do you think of this code?"));
         assert!(ask_prompt("why nil?", None, "English").contains("The user asks you: why nil?"));
+    }
+
+    #[test]
+    fn sees_the_commands_run_since_the_last_look() {
+        let dir = std::env::temp_dir().join(format!("qell-cody-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("commands.tsv");
+        std::fs::write(&file, "100\t101\t0\t/w\tgit status\n").unwrap();
+        // The first look only takes the length: old commands aren't news.
+        let (new, seen) = new_commands(&file, None);
+        assert!(new.is_empty() && seen > 0);
+        let more = "200\t260\t1\t/w/infra\tterraform plan -var token=abc\n261\t261\t0\t/w/infra\tls -la\n";
+        std::fs::write(&file, format!("100\t101\t0\t/w\tgit status\n{more}")).unwrap();
+        let (new, seen2) = new_commands(&file, Some(seen));
+        assert_eq!(new.len(), 2);
+        assert!(seen2 > seen);
+        // The `ls` after it is skipped; the secret is masked.
+        let Some(Happening::Ran { line, status, secs, dir: d }) = notable(&new) else { panic!() };
+        assert_eq!((status, secs, d.as_path()), (1, 60, Path::new("/w/infra")));
+        assert!(line.starts_with("terraform plan") && !line.contains("abc"), "{line}");
+        assert_eq!(new_commands(&file, Some(seen2)).0.len(), 0);
+        assert_eq!(notable(&new[1..]), None);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn commands_get_a_face_and_a_prompt() {
+        let ran = |status, secs| Happening::Ran { line: "terraform plan".into(), status, secs, dir: "/w/infra".into() };
+        assert_eq!(ran(1, 3).mood(), Some(Mood::Worried));
+        assert_eq!(ran(0, 2).mood(), None);
+        assert_eq!(ran(0, 90).mood(), Some(Mood::Happy));
+        assert_eq!(ran(130, 9).mood(), None);
+        let p = remark_prompt(&ran(1, 3), None, "French");
+        assert!(p.contains("terraform plan") && p.contains("/w/infra") && p.contains("exit status 1"), "{p}");
+        assert!(remark_prompt(&ran(130, 9), None, "English").contains("interrupted"));
+        // A failed command outranks a commit; a fine one doesn't.
+        assert!(ran(1, 3).weight() > Happening::Committed("x".into()).weight());
+        assert!(ran(0, 3).weight() < Happening::Committed("x".into()).weight());
     }
 
     #[test]

@@ -12,6 +12,8 @@ All notable changes to Qell. Versions follow [Semantic Versioning](https://semve
   answers questions through the LLM you choose. Off by default (*Cody:
   Summon or Dismiss*); he speaks at moments, never on a timer, and has a
   quiet mode. Settings under `[companion]`.
+- Cody may also remark on the commands you run in Qell's terminal (a tip,
+  the likely cause of a failure, a joke); `commands = false` stops that.
 
 ### Fixed
 

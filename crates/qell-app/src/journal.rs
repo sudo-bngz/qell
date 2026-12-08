@@ -118,7 +118,7 @@ fn clock(t: i64, offset: i64) -> String {
     format!("{:02}:{:02}", s / 3600, (s % 3600) / 60)
 }
 
-fn trivial(line: &str) -> bool {
+pub(crate) fn trivial(line: &str) -> bool {
     let l = line.trim();
     TRIVIAL.iter().any(|t| {
         l == *t
