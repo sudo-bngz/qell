@@ -108,6 +108,9 @@ pub struct Config {
     /// The activity journal and its daily log (`[journal]`).
     #[serde(default)]
     pub journal: JournalConfig,
+    /// Cody, the companion (`[companion]`).
+    #[serde(default)]
+    pub companion: crate::companion::CompanionConfig,
     /// The coding agent chat sessions talk to (`[agent]`).
     #[serde(default)]
     pub agent: crate::agent::AgentConfig,
@@ -221,6 +224,7 @@ impl Default for Config {
             journal: Default::default(),
             history: Default::default(),
             agent: Default::default(),
+            companion: Default::default(),
         }
     }
 }

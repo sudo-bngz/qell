@@ -354,6 +354,18 @@ impl QellApp {
                 ok: code == 0,
             });
         }
+        self.companion.happened(crate::companion::Happening::Tests {
+            ok: code == 0,
+            passed: run.outcomes.iter().filter(|o| o.status == Status::Passed && !o.name.is_empty()).count(),
+            failed: run.outcomes.iter().filter(|o| o.status == Status::Failed).count(),
+            failures: run
+                .outcomes
+                .iter()
+                .filter(|o| o.status == Status::Failed)
+                .take(3)
+                .map(|o| format!("{}: {}", o.name, o.message.first().map(String::as_str).unwrap_or("failed")))
+                .collect(),
+        });
         run.finished = Some(Instant::now());
         // Asked for but never reported: the run failed before them (a
         // build error) or they don't exist any more.

@@ -1,0 +1,66 @@
+# Cody, the companion
+
+Cody is a small round fellow with a face who floats over the window. He
+watches you work, makes faces, and — through the LLM you choose — comments
+on your code, cracks a joke, and answers questions. Think Clippy, but he
+can read Go.
+
+He is **off by default**. **Cody: Summon or Dismiss** in the command
+palette brings him in (and sends him away); Qell remembers.
+
+## Living with him
+
+- **Drag him** anywhere in the window; he stays where you leave him.
+- **Click him** to ask something. Type and press `Enter`; an empty question
+  means *what do you think of this code?*. `Esc` closes the box.
+- **Click a bubble** to close it; it goes by itself after a moment.
+- **Right-click** him for *What do you think of this code?*, quiet mode,
+  and *Dismiss Cody*.
+
+## His face
+
+The face is drawn by Qell and needs no LLM:
+
+| | |
+|---|---|
+| happy | your tests pass, or the errors in the file are gone |
+| worried | tests fail, or errors appear in the file in front of you |
+| proud | you just committed |
+| surprised | you pick him up, or wake him |
+| sleepy | nothing typed or clicked for three minutes |
+| thinking | he is waiting for the LLM |
+
+His eyes follow the pointer, and he blinks.
+
+## When he speaks
+
+Cody never talks on a timer. He may make **one short remark** when
+something happens — you **save** a file, a **test run** ends, you
+**commit** — and at most once every five minutes (`every_minutes`).
+**Quiet mode** (*Cody: Toggle Quiet Mode*) keeps the faces and stops the
+remarks: he then speaks only when you ask.
+
+## What he sees, and which LLM
+
+For a remark or an answer, Cody sends the LLM a short prompt with what
+happened and **up to 80 lines around your cursor** (or your selection) of
+the open file, with its name. Files that look like secrets — `.env`,
+`*.tfvars`, `*.tfstate`, keys and certificates, names containing *secret*
+or *credential* — are never sent. Nothing else leaves the editor, and
+nothing at all while he is dismissed.
+
+He talks through a command that reads a prompt and prints an answer; with
+none of his own, he borrows the [daily log](journal.md)'s (its `command`,
+else its API key). A local model keeps everything on your machine.
+
+```toml
+[companion]
+enabled = true              # show Cody
+quiet = false               # true: he speaks only when asked
+every_minutes = 5           # at most one unprompted remark in this long
+command = "ollama run llama3.1"   # or "claude -p"; empty: the daily log's
+language = "English"        # the language he speaks
+```
+
+With no LLM configured, Cody still makes faces, and tells you how to give
+him one when you ask him something.

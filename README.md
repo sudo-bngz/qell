@@ -51,6 +51,8 @@ you ask.
 - **Agent chat** — opencode, Claude Code or any ACP agent you installed,
   in the sidebar or a tab: it reads, proposes and — when you allow it —
   edits. → [Agent chat](https://sudo-bngz.github.io/qell/docs/agent.html)
+- **Cody** — an optional companion with a face, who reacts to your tests
+  and comments on your code. → [Cody](https://sudo-bngz.github.io/qell/docs/companion.html)
 - **Terminal** — Alacritty's core, with tabs and shells that come back.
   → [Terminal](https://sudo-bngz.github.io/qell/docs/terminal.html)
 - **Kubernetes and AWS** — k9s-style views driven by your own `kubectl` and

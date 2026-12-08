@@ -323,7 +323,7 @@ Activity of {weekday} {date}:\n\n{digest}",
 }
 
 /// Run `command` (through sh) with `input` on stdin, within the timeout.
-fn run_command(command: &str, input: &str) -> Result<String, String> {
+pub(crate) fn run_command(command: &str, input: &str) -> Result<String, String> {
     let mut child = Process::new("sh")
         .args(["-c", command])
         .stdin(Stdio::piped())
@@ -371,7 +371,7 @@ fn run_command(command: &str, input: &str) -> Result<String, String> {
 
 /// Ask the Anthropic API (through curl; the key goes on curl's stdin, not
 /// its command line).
-fn run_api(key: &str, model: &str, input: &str) -> Result<String, String> {
+pub(crate) fn run_api(key: &str, model: &str, input: &str) -> Result<String, String> {
     let body = serde_json::json!({
         "model": model,
         "max_tokens": 1500,
@@ -414,7 +414,7 @@ fn writer(cfg: &JournalConfig) -> Option<String> {
     api_key(cfg).map(|_| format!("the Anthropic API ({})", cfg.model))
 }
 
-fn api_key(cfg: &JournalConfig) -> Option<String> {
+pub(crate) fn api_key(cfg: &JournalConfig) -> Option<String> {
     Some(cfg.api_key.trim().to_string())
         .filter(|k| !k.is_empty())
         .or_else(|| std::env::var("ANTHROPIC_API_KEY").ok().filter(|k| !k.trim().is_empty()))

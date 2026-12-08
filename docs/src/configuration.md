@@ -155,3 +155,16 @@ local = "opencode acp --model ollama/qwen2.5-coder"
 
 `opencode` (`opencode acp`) and Claude Code (`claude-agent-acp`) are found
 in your `PATH` without being listed.
+
+## Cody
+
+`[companion]` — see [Cody, the companion](companion.md):
+
+```toml
+[companion]
+enabled = false             # show Cody
+quiet = false               # true: he speaks only when asked
+every_minutes = 5           # at most one unprompted remark in this long
+command = ""                # the LLM command; empty: the daily log's
+language = "English"
+```
