@@ -4,6 +4,7 @@
 
 pub mod agent;
 pub mod aws;
+pub mod companion;
 pub mod editor;
 pub mod find;
 pub mod ime;

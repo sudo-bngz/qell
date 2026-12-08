@@ -9,6 +9,7 @@ mod activity;
 mod agent;
 mod app;
 mod commands;
+mod companion;
 mod config;
 mod document;
 mod format;

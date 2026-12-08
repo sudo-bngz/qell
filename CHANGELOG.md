@@ -5,6 +5,14 @@ All notable changes to Qell. Versions follow [Semantic Versioning](https://semve
 
 ## [Unreleased]
 
+### Added
+
+- **Cody**, a companion: a small round face that floats over the window,
+  reacts to tests, errors and commits, and comments on your code or
+  answers questions through the LLM you choose. Off by default (*Cody:
+  Summon or Dismiss*); he speaks at moments, never on a timer, and has a
+  quiet mode. Settings under `[companion]`.
+
 ### Fixed
 
 - **Shift+Tab on a selection deleted it** on macOS (the key also arrives

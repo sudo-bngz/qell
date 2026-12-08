@@ -492,6 +492,8 @@ pub struct QellApp {
     /// The tasks being picked from in the palette, and the last one run.
     pub task_pick: crate::tasks::Pick,
     pub last_task: Option<crate::tasks::Task>,
+    /// Cody, the companion.
+    pub companion: crate::companion::Companion,
     /// Chat sessions with coding agents.
     pub agents: crate::agent::Agents,
     /// The folders listed by Open Recent.
@@ -664,6 +666,7 @@ impl QellApp {
             last_task: None,
             recent_folders: Vec::new(),
             agents: Default::default(),
+            companion: Default::default(),
             git_base_tx,
             git_base_rx,
             blame_tx,
@@ -1072,6 +1075,9 @@ impl QellApp {
                 crate::activity::record(&crate::activity::Event::Save { t: crate::activity::now(), path: path.to_path_buf() });
             }
         }
+        if let Some(path) = doc.buffer.path() {
+            self.companion.happened(crate::companion::Happening::Saved(path.to_path_buf()));
+        }
         // Only this file changed: its repository and its index entry.
         match doc.buffer.path().map(Path::to_path_buf) {
             Some(path) => {
@@ -1335,6 +1341,7 @@ impl QellApp {
                         .map(|(h, s)| format!("{} {s}", h.rsplit(' ').next().unwrap_or("")))
                         .unwrap_or(first.to_string());
                     self.notify(format!("Committed {summary}"));
+                    self.companion.happened(crate::companion::Happening::Committed(summary.to_string()));
                     self.note_git(&job.repo, format!("Committed {summary}"));
                 }
                 (
@@ -2098,6 +2105,7 @@ impl QellApp {
             || self.scm.typing
             || self.search.typing
             || self.agents.typing
+            || self.companion.typing
             || self.find.typing
             || self.tree_edit.is_some()
             || self.confirm_delete.is_some()
@@ -2902,6 +2910,9 @@ impl QellApp {
             Command::AgentOpenInTab => self.agent_open_in_tab(),
             Command::AgentStop => self.agent_stop(),
             Command::AgentAskSelection => self.ask_agent_about_selection(),
+            Command::CompanionToggle => self.companion_toggle(),
+            Command::CompanionAsk => self.companion_ask(""),
+            Command::CompanionQuiet => self.companion_quiet(),
             Command::Save => self.save_active(false),
             Command::SaveAs => self.save_active(true),
             Command::CloseTab => self.request_close(vec![self.active]),
@@ -3607,6 +3618,7 @@ impl QellApp {
             || self.scm.typing
             || self.search.typing
             || self.agents.typing
+            || self.companion.typing
             || self.k8s.typing != views::k8s::Typing::No
             || self.aws.typing != views::aws::Typing::No
             || self.find.typing
@@ -3777,6 +3789,7 @@ impl QellApp {
             views::terminal::show(self, ctx);
         }
         views::editor::show_central(self, ctx);
+        views::companion::show(self, ctx);
         views::palette::show(self, ctx);
         views::settings::show(self, ctx);
         views::sidebar::show_confirm_delete(self, ctx);
@@ -3805,6 +3818,7 @@ impl QellApp {
         self.poll_tests(ctx);
         self.poll_journal();
         self.poll_agents();
+        self.poll_companion(ctx);
         self.check_memory();
         if let Some(report) = self.pending_report.take() {
             self.open_file(report);
