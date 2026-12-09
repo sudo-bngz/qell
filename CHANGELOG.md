@@ -3,7 +3,7 @@
 All notable changes to Qell. Versions follow [Semantic Versioning](https://semver.org);
 0.x releases are previews, and things may still change between them.
 
-## [Unreleased]
+## [0.3.0] — 2026-12-09
 
 ### Added
 
@@ -13,7 +13,6 @@ All notable changes to Qell. Versions follow [Semantic Versioning](https://semve
   Search, Go to File, go to definition and Source Control cover every
   folder; language servers start inside the folder a file is in. The
   folders come back with the first one, like its tabs.
-
 - **Several windows**: *File → New Window…* (`Ctrl/⌘+Shift+N`) opens a
   folder in a window of its own, in the same app (one Dock icon, one menu
   bar). Each window keeps its folders, tabs, terminals and servers;
