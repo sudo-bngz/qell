@@ -30,7 +30,7 @@ impl QellApp {
 
     /// The same, for a given repository (the Source Control view's).
     pub fn pick_git_in(&mut self, repo: PathBuf, mode: PaletteMode) {
-        let dir = self.root.join(&repo);
+        let dir = self.roots.abs(&repo);
         let needs_branches = matches!(mode, PaletteMode::Branches | PaletteMode::DeleteBranch { .. });
         let needs_stashes = matches!(mode, PaletteMode::Stashes(_));
         let mut pick = GitPick { repo, ..Default::default() };
@@ -58,7 +58,7 @@ impl QellApp {
     }
 
     fn run_git_job(&mut self, kind: JobKind, job: impl FnOnce(&Path) -> Result<String, String> + Send + 'static) {
-        let root = self.root.clone();
+        let root = self.roots.clone();
         let repo = self.git_pick.repo.clone();
         self.scm.spawn(&root, &repo, kind, job);
     }
@@ -81,7 +81,7 @@ impl QellApp {
         let name = name.trim().to_string();
         let Some(repo) = self.git_repo() else { return };
         self.git_pick.repo = repo;
-        let dir = self.root.join(&self.git_pick.repo);
+        let dir = self.roots.abs(&self.git_pick.repo);
         if !refs::valid_branch_name(&dir, &name) {
             return self.notify_error(format!(
                 "\"{name}\" can't be a branch name: no spaces, no `..`, `~`, `^`, `:`, `?`, `*`, `[`, and it can't end with `/` or `.lock`."
@@ -136,7 +136,7 @@ impl QellApp {
         let Some(repo) = self.git_repo() else {
             return self.notify("No git repository here: open a file inside one, or a folder that is one.");
         };
-        match refs::stashes(&self.root.join(&repo)) {
+        match refs::stashes(&self.roots.abs(&repo)) {
             Ok(s) if s.is_empty() => self.notify("No stashes in this repository."),
             Ok(mut s) => {
                 self.git_pick.repo = repo;

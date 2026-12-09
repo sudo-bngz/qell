@@ -26,6 +26,7 @@ pub fn show(app: &mut QellApp, ctx: &Context) {
                 item(ui, app, Command::NewFile);
                 item(ui, app, Command::OpenFile);
                 item(ui, app, Command::OpenFolder);
+                item(ui, app, Command::AddFolder);
                 ui.separator();
                 item(ui, app, Command::Save);
                 item(ui, app, Command::SaveAs);

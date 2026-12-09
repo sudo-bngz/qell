@@ -17,6 +17,7 @@ pub mod position;
 pub mod structure;
 pub mod syntax;
 pub mod testing;
+pub mod workspace;
 pub mod wrap;
 
 pub use buffer::Buffer;

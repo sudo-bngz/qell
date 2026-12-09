@@ -2813,6 +2813,7 @@ name = "qell-git"
 version = "0.2.3"
 dependencies = [
  "log",
+ "qell-core",
  "tempfile",
 ]
 

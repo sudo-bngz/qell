@@ -13,6 +13,7 @@ pub enum Command {
     OpenFile,
     OpenFolder,
     OpenRecent,
+    AddFolder,
     ToggleAgent,
     AgentNewSession,
     AgentNewSessionWith,
@@ -124,6 +125,7 @@ impl Command {
         Command::OpenFile,
         Command::OpenFolder,
         Command::OpenRecent,
+        Command::AddFolder,
         Command::ToggleAgent,
         Command::AgentNewSession,
         Command::AgentNewSessionWith,
@@ -235,6 +237,7 @@ impl Command {
             Command::OpenFile => "File: Open File…",
             Command::OpenFolder => "File: Open Folder…",
             Command::OpenRecent => "File: Open Recent Folder…",
+            Command::AddFolder => "File: Add Folder to Workspace…",
             Command::ToggleAgent => "Agent: Toggle Chat",
             Command::AgentNewSession => "Agent: New Session",
             Command::AgentNewSessionWith => "Agent: New Session With…",
@@ -353,6 +356,7 @@ impl Command {
             // Ctrl/Cmd+Shift+O goes to a symbol, as everywhere else.
             Command::OpenFolder => s(cmd | Modifiers::ALT, Key::O),
             Command::OpenRecent => None,
+            Command::AddFolder => None,
             Command::ToggleAgent => s(cmd_shift, Key::I),
             Command::AgentNewSession
             | Command::AgentNewSessionWith

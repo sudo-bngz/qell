@@ -15,6 +15,7 @@
 
 pub mod symbols;
 
+use qell_core::workspace::Roots;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -107,7 +108,8 @@ pub struct Location {
 /// The indexed workspace.
 #[derive(Debug, Default)]
 pub struct Index {
-    pub root: PathBuf,
+    /// The workspace's folders: relative paths are theirs.
+    pub roots: Roots,
     files: Vec<Arc<IndexedFile>>,
     /// Symbol name → (file index, symbol index).
     by_name: HashMap<String, Vec<(usize, usize)>>,
@@ -117,7 +119,7 @@ pub struct Index {
 }
 
 impl Index {
-    fn build(root: PathBuf, mut files: Vec<Arc<IndexedFile>>) -> Self {
+    fn build(roots: Roots, mut files: Vec<Arc<IndexedFile>>) -> Self {
         files.sort_by(|a, b| a.rel.cmp(&b.rel));
         let mut by_name: HashMap<String, Vec<(usize, usize)>> = HashMap::new();
         for (fi, f) in files.iter().enumerate() {
@@ -135,7 +137,7 @@ impl Index {
                 }
             }
         }
-        Self { root, files, by_name, newest }
+        Self { roots, files, by_name, newest }
     }
 
     /// When anything indexed below `dir` (workspace-relative) last changed.
@@ -321,13 +323,9 @@ fn read_text(path: &Path, len: u64) -> Option<String> {
 
 type Found = (PathBuf, u64, Option<SystemTime>);
 
-/// Files of the workspace, honouring .gitignore and the ignore list, and
-/// whether there were more than [`MAX_FILES`]. A home directory's caches
-/// and app data are skipped (see [`qell_git::is_home_noise`]).
-fn walk(root: &Path, ignore: &[String]) -> (Vec<Found>, bool) {
-    walk_up_to(root, ignore, MAX_FILES)
-}
-
+/// Files of a folder, honouring .gitignore and the ignore list, and
+/// whether there were more than `max`. A home directory's caches and app
+/// data are skipped (see [`qell_git::is_home_noise`]).
 fn walk_up_to(root: &Path, ignore: &[String], max: usize) -> (Vec<Found>, bool) {
     let ignore: Vec<String> = ignore.to_vec();
     let walker = ignore::WalkBuilder::new(root)
@@ -391,11 +389,21 @@ fn parallel<T: Sync, R: Send>(
 /// Bring `old` up to date with the disk, text only: unchanged files are
 /// kept as they are (with their definitions), changed and new ones are
 /// (re)read. Run [`with_symbols`] after to find definitions in them.
-fn reindex_text(root: &Path, ignore: &[String], old: &Index) -> (Index, bool) {
+fn reindex_text(roots: &Roots, ignore: &[String], old: &Index) -> (Index, bool) {
     let previous: HashMap<&Path, &Arc<IndexedFile>> = old.files.iter().map(|f| (f.path.as_path(), f)).collect();
     let mut keep = Vec::new();
     let mut todo = Vec::new();
-    let (found, truncated) = walk(root, ignore);
+    // Every folder, the first ones first, up to the limit in all.
+    let mut found = Vec::new();
+    let mut truncated = false;
+    for folder in roots.folders() {
+        let (more, cut) = walk_up_to(folder, ignore, MAX_FILES - found.len());
+        found.extend(more);
+        if cut {
+            truncated = true;
+            break;
+        }
+    }
     for (path, len, modified) in found {
         match previous.get(path.as_path()) {
             Some(f) if f.len == len && f.modified == modified && modified.is_some() => keep.push(Arc::clone(f)),
@@ -406,13 +414,13 @@ fn reindex_text(root: &Path, ignore: &[String], old: &Index) -> (Index, bool) {
         &todo,
         |(path, len, modified), _| {
             let text = read_text(path, *len)?;
-            let rel = path.strip_prefix(root).unwrap_or(path).to_path_buf();
+            let rel = roots.rel(path).unwrap_or_else(|| path.clone());
             Some(Arc::new(IndexedFile::new(path.clone(), rel, text, *modified, *len)))
         },
         false,
     );
     keep.extend(fresh);
-    (Index::build(root.to_path_buf(), keep), truncated)
+    (Index::build(roots.clone(), keep), truncated)
 }
 
 /// Bring `old` up to date for these paths only, without walking the
@@ -420,7 +428,7 @@ fn reindex_text(root: &Path, ignore: &[String], old: &Index) -> (Index, bool) {
 /// no longer readable as text, added if new; a folder (git names an
 /// untracked one as a whole) is walked on its own. Paths outside the
 /// workspace or under an ignored name are left alone.
-fn update_text(root: &Path, ignore: &[String], old: &Index, paths: &[PathBuf]) -> Index {
+fn update_text(roots: &Roots, ignore: &[String], old: &Index, paths: &[PathBuf]) -> Index {
     let mut files: HashMap<PathBuf, Arc<IndexedFile>> = old.files.iter().map(|f| (f.path.clone(), Arc::clone(f))).collect();
     let mut todo: Vec<Found> = Vec::new();
     let mut consider = |files: &mut HashMap<PathBuf, Arc<IndexedFile>>, (path, len, modified): Found| match files.get(&path) {
@@ -428,7 +436,8 @@ fn update_text(root: &Path, ignore: &[String], old: &Index, paths: &[PathBuf]) -
         _ => todo.push((path, len, modified)),
     };
     for path in paths {
-        let Ok(rel) = path.strip_prefix(root) else { continue };
+        let Some(folder) = roots.folder_of(path) else { continue };
+        let Ok(rel) = path.strip_prefix(&roots.folders()[folder]) else { continue };
         if rel.components().any(|c| {
             let c = c.as_os_str().to_string_lossy();
             c == ".git" || ignore.iter().any(|i| *i == c)
@@ -457,7 +466,7 @@ fn update_text(root: &Path, ignore: &[String], old: &Index, paths: &[PathBuf]) -
     for (path, read) in fresh {
         match read {
             Some((text, len, modified)) => {
-                let rel = path.strip_prefix(root).unwrap_or(&path).to_path_buf();
+                let rel = roots.rel(&path).unwrap_or_else(|| path.clone());
                 files.insert(path.clone(), Arc::new(IndexedFile::new(path, rel, text, modified, len)));
             }
             // Binary or too big now: it no longer belongs.
@@ -466,7 +475,7 @@ fn update_text(root: &Path, ignore: &[String], old: &Index, paths: &[PathBuf]) -
             }
         }
     }
-    Index::build(root.to_path_buf(), files.into_values().collect())
+    Index::build(roots.clone(), files.into_values().collect())
 }
 
 /// Find definitions in the files that don't have them yet.
@@ -475,13 +484,13 @@ fn with_symbols(index: &Index) -> Index {
     let mut done: HashMap<PathBuf, Arc<IndexedFile>> =
         parallel(&todo, |f, x| Some((f.path.clone(), Arc::new(f.with_symbols(x)))), true).into_iter().collect();
     let files = index.files.iter().map(|f| done.remove(&f.path).unwrap_or_else(|| Arc::clone(f))).collect();
-    Index::build(index.root.clone(), files)
+    Index::build(index.roots.clone(), files)
 }
 
 /// Text and definitions in one go (tests, small changes).
 #[cfg(test)]
 fn reindex(root: &Path, ignore: &[String], old: &Index) -> Index {
-    with_symbols(&reindex_text(root, ignore, old).0)
+    with_symbols(&reindex_text(&Roots::single(root.to_path_buf()), ignore, old).0)
 }
 
 /// Where the index is at, for the UI.
@@ -501,7 +510,7 @@ enum Request {
     Refresh,
     /// Only these paths changed.
     Update(Vec<PathBuf>),
-    SetRoot(PathBuf),
+    SetRoots(Roots),
     SetIgnore(Vec<String>),
 }
 
@@ -515,9 +524,9 @@ pub struct Indexer {
 }
 
 impl Indexer {
-    /// Start indexing `root` right away.
-    pub fn new(root: PathBuf, ignore: Vec<String>, waker: Option<Waker>) -> Self {
-        let index = Arc::new(RwLock::new(Index { root: root.clone(), ..Default::default() }));
+    /// Start indexing the workspace's folders right away.
+    pub fn new(roots: Roots, ignore: Vec<String>, waker: Option<Waker>) -> Self {
+        let index = Arc::new(RwLock::new(Index { roots: roots.clone(), ..Default::default() }));
         let status = Arc::new(Mutex::new(Status { indexing: true, ..Default::default() }));
         let (tx, rx) = mpsc::channel::<Request>();
         {
@@ -525,7 +534,7 @@ impl Indexer {
             std::thread::Builder::new()
                 .name("qell-index".into())
                 .spawn(move || {
-                    let (mut root, mut ignore) = (root, ignore);
+                    let (mut roots, mut ignore) = (roots, ignore);
                     let mut pending = Some(Request::Refresh);
                     let mut truncated = false;
                     // Said once per workspace, not on every refresh.
@@ -546,8 +555,8 @@ impl Indexer {
                             match r {
                                 Request::Refresh => full = true,
                                 Request::Update(p) => paths.extend(p),
-                                Request::SetRoot(r) => {
-                                    root = r;
+                                Request::SetRoots(r) => {
+                                    roots = r;
                                     fresh_root = true;
                                     full = true;
                                     warned = false;
@@ -568,17 +577,20 @@ impl Indexer {
                             let empty = Index::default();
                             let old = index.read().unwrap();
                             if full {
-                                let (text, more) = reindex_text(&root, &ignore, if fresh_root { &empty } else { &old });
+                                let (text, more) = reindex_text(&roots, &ignore, if fresh_root { &empty } else { &old });
                                 truncated = more;
                                 if more && !warned {
-                                    log::warn!("more than {MAX_FILES} files under {}; indexing the first ones", root.display());
+                                    log::warn!(
+                                        "more than {MAX_FILES} files under {}; indexing the first ones",
+                                        roots.primary().display()
+                                    );
                                     warned = true;
                                 }
                                 text
                             } else {
                                 paths.sort();
                                 paths.dedup();
-                                update_text(&root, &ignore, &old, &paths)
+                                update_text(&roots, &ignore, &old, &paths)
                             }
                         };
                         let pending = text.files.iter().any(|f| !f.symbols_done);
@@ -622,8 +634,9 @@ impl Indexer {
         }
     }
 
-    pub fn set_root(&self, root: PathBuf) {
-        let _ = self.tx.send(Request::SetRoot(root));
+    /// Index these folders instead.
+    pub fn set_roots(&self, roots: Roots) {
+        let _ = self.tx.send(Request::SetRoots(roots));
     }
 
     pub fn set_ignore(&self, ignore: Vec<String>) {
@@ -730,6 +743,28 @@ mod tests {
     }
 
     #[test]
+    fn several_folders_are_one_index() {
+        let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        std::fs::write(a.path().join("one.rs"), "fn alpha_marker() {}\n").unwrap();
+        std::fs::create_dir_all(b.path().join("src")).unwrap();
+        std::fs::write(b.path().join("src/two.go"), "package x\nfunc betaMarker() {}\n").unwrap();
+        let roots = Roots::new(vec![a.path().to_path_buf(), b.path().to_path_buf()]);
+        let idx = with_symbols(&reindex_text(&roots, &[], &Index::default()).0);
+        let label = roots.label(1).to_string();
+        let found = idx.search(&q("betaMarker"), &|| false).unwrap();
+        assert_eq!(found.files.len(), 1);
+        assert_eq!(found.files[0].rel, Path::new(&label).join("src/two.go"));
+        assert_eq!(found.files[0].path, b.path().join("src/two.go"));
+        assert_eq!(idx.definitions("alpha_marker").len(), 1);
+        assert_eq!(idx.definitions("betaMarker").len(), 1);
+        // A save in the second folder is picked up on its own.
+        std::fs::write(b.path().join("src/two.go"), "package x\nfunc gammaMarker() {}\n").unwrap();
+        let idx = with_symbols(&update_text(&roots, &[], &idx, &[b.path().join("src/two.go")]));
+        assert_eq!(idx.definitions("gammaMarker").len(), 1);
+        assert_eq!(idx.file_count(), 2);
+    }
+
+    #[test]
     fn indexes_text_files_respecting_ignores() {
         let dir = workspace();
         let idx = index(dir.path());
@@ -777,7 +812,7 @@ mod tests {
         std::fs::write(d.join("src/lib.rs"), "changed but not named\n").unwrap();
         let paths: Vec<PathBuf> =
             ["src/main.rs", "infra/main.tf", "src/new.rs", "docs", "target/later.rs"].iter().map(|r| d.join(r)).collect();
-        let idx = with_symbols(&update_text(d, &ignore, &old, &paths));
+        let idx = with_symbols(&update_text(&Roots::single(d.to_path_buf()), &ignore, &old, &paths));
         let rels: Vec<_> = idx.files.iter().map(|f| f.rel.to_string_lossy().into_owned()).collect();
         assert_eq!(rels, vec![".gitignore", "docs/guide/intro.md", "src/lib.rs", "src/main.rs", "src/new.rs"]);
         assert!(idx.text(&d.join("src/main.rs")).unwrap().contains("renamed_call"));
@@ -866,7 +901,7 @@ mod tests {
     #[test]
     fn indexer_and_searcher_threads() {
         let dir = workspace();
-        let indexer = Indexer::new(dir.path().to_path_buf(), vec!["target".into()], None);
+        let indexer = Indexer::new(Roots::single(dir.path().to_path_buf()), vec!["target".into()], None);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         while indexer.status().indexing || indexer.status().files == 0 {
             assert!(std::time::Instant::now() < deadline, "indexing never finished");

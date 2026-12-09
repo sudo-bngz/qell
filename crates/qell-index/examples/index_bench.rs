@@ -8,7 +8,8 @@ use qell_index::{Indexer, Query};
 fn main() {
     let dir = std::env::args().nth(1).expect("usage: index_bench <dir>");
     let t = Instant::now();
-    let indexer = Indexer::new(dir.into(), vec!["target".into(), "node_modules".into()], None);
+    let indexer =
+        Indexer::new(qell_core::workspace::Roots::single(dir.into()), vec!["target".into(), "node_modules".into()], None);
     while indexer.status().files == 0 {
         std::thread::sleep(std::time::Duration::from_millis(5));
     }

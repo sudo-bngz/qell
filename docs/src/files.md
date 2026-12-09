@@ -2,9 +2,9 @@
 
 ## Opening a folder
 
-Qell works on one folder at a time — a project, or a folder holding several
-repositories. Give it on the command line (`qell ~/src/shop`), or use
-**File → Open Folder…** (`Ctrl/⌘+Alt+O`).
+A window works on a folder — a project, or a folder holding several
+repositories — and can take more. Give it on the command line
+(`qell ~/src/shop`), or use **File → Open Folder…** (`Ctrl/⌘+Alt+O`).
 
 Opened without one — from the Dock, Spotlight or `qell` alone — Qell
 **reopens the folder you had last**, with its tabs, split and shells.
@@ -12,6 +12,25 @@ Opened without one — from the Dock, Spotlight or `qell` alone — Qell
 each had; switching keeps the tabs of the folder you leave for next time
 (files with unsaved changes stay open) and brings back those of the folder
 you open.
+
+## Several folders in one window
+
+**File → Add Folder to Workspace…** (also in the menu of the tree's empty
+space) shows another folder beside the first, wherever it is on disk — the
+API in `~/src/shop`, its Terraform in `~/infra`. Each folder becomes a
+section of the tree, with its branch; its menu has **Remove Folder from
+Workspace** (the files stay where they are).
+
+Everything works across them: **Search** and **Go to File** cover every
+folder (results say which one: `infra/main.tf`), **Source Control** lists
+the repositories of all of them, and language servers start inside the
+folder a file belongs to. Terminals, agents and tasks start in the first
+folder.
+
+The folders are remembered with the first one: open it again, from the Dock
+or **Open Recent…**, and they come back with its tabs (with **Restore
+Session** on, the default). A folder inside another one of the window can't
+be added — it is already there.
 
 ## The file tree
 
