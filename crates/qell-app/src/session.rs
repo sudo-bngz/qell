@@ -85,6 +85,10 @@ pub struct Store {
     /// Roots in the order they were last saved, oldest first.
     #[serde(default)]
     order: Vec<PathBuf>,
+    /// The folders of the windows open when Qell last closed, the first
+    /// window first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    windows: Vec<PathBuf>,
 }
 
 impl Store {
@@ -157,6 +161,19 @@ impl Store {
             .collect()
     }
 
+    /// The folders of the windows open last time that are still there.
+    pub fn windows(&self) -> Vec<PathBuf> {
+        self.windows.iter().filter(|p| p.is_dir()).cloned().collect()
+    }
+
+    /// Remember which windows are open (written with the next save).
+    pub fn set_windows(&mut self, windows: Vec<PathBuf>) {
+        if self.windows != windows {
+            self.windows = windows;
+            self.write();
+        }
+    }
+
     /// How many tabs a folder had open last time.
     pub fn tab_count(&self, root: &Path) -> usize {
         self.roots.get(root).map_or(0, |w| w.tabs.len())
@@ -192,6 +209,22 @@ mod tests {
         store.order.insert(0, std::path::PathBuf::from("/"));
         assert_eq!(store.recent(), [a.clone(), b.clone()]);
         let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn windows_and_folders_come_back_while_they_exist() {
+        let dir = tempfile::tempdir().unwrap();
+        let (a, b, gone) = (dir.path().join("a"), dir.path().join("b"), dir.path().join("gone"));
+        std::fs::create_dir_all(&a).unwrap();
+        std::fs::create_dir_all(&b).unwrap();
+        let mut store = super::Store { windows: vec![a.clone(), gone.clone(), b.clone()], ..Default::default() };
+        assert_eq!(store.windows(), [a.clone(), b.clone()]);
+        store.roots.insert(a.clone(), super::Workspace { folders: vec![b.clone(), gone], ..Default::default() });
+        assert_eq!(store.take(&a).folders, [b]);
+        // Read back from what is written.
+        let text = serde_json::to_string(&store).unwrap();
+        let back: super::Store = serde_json::from_str(&text).unwrap();
+        assert_eq!(back.windows, store.windows);
     }
 
     #[test]
