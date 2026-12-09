@@ -10,6 +10,7 @@ use qell_git::FileStatus;
 use qell_lsp::lsp_types::{Diagnostic, NumberOrString};
 
 use crate::app::{Focus, QellApp, SidebarView, TreeEditKind};
+use crate::commands::Command;
 use crate::config::TreeSort;
 use crate::icons;
 use crate::recent::Order;
@@ -221,7 +222,7 @@ fn show_dir(app: &mut QellApp, ui: &mut egui::Ui, dir: &Path) {
                 .repos
                 .iter()
                 .filter(|(rel, _)| !rel.as_os_str().is_empty())
-                .map(|(rel, st)| (app.root.join(rel), st.branch.clone().unwrap_or_else(|| "detached".into())))
+                .map(|(rel, st)| (app.roots.abs(rel), st.branch.clone().unwrap_or_else(|| "detached".into())))
                 .filter(|(path, _)| path.parent() == Some(dir))
                 .collect(),
             None => HashMap::new(),
@@ -232,10 +233,12 @@ fn show_dir(app: &mut QellApp, ui: &mut egui::Ui, dir: &Path) {
     }
     let index = app.indexer.index();
     let index = index.read().ok();
-    let root = app.root.clone();
+    // The folder of the workspace this one is in.
+    let root = app.roots.folder_of(dir).map_or_else(|| app.root.clone(), |i| app.roots.folders()[i].clone());
+    let roots = app.roots.clone();
     let newest = |e: &Entry| -> Option<SystemTime> {
         let index = index.as_ref()?;
-        e.is_dir.then(|| index.newest_in(e.path.strip_prefix(&root).ok()?)).flatten()
+        e.is_dir.then(|| index.newest_in(&roots.rel(&e.path)?)).flatten()
     };
     let used = if sort == TreeSort::Used { app.recent.usage(&root) } else { HashMap::new() };
     order(&mut entries, sort, &newest, &used);
@@ -715,7 +718,11 @@ pub fn show(app: &mut QellApp, ctx: &Context) {
                 SidebarView::Explorer => {}
             }
             ui.horizontal(|ui| {
-                let title = app.root.file_name().map(|n| n.to_string_lossy().to_uppercase()).unwrap_or_default();
+                let title = if app.roots.is_multi() {
+                    "WORKSPACE".to_string()
+                } else {
+                    app.root.file_name().map(|n| n.to_string_lossy().to_uppercase()).unwrap_or_default()
+                };
                 ui.label(RichText::new(title).size(super::px(11.0)).color(app.palette.text_dim));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.small_button("⟳").on_hover_text("Refresh").clicked() {
@@ -746,36 +753,97 @@ pub fn show(app: &mut QellApp, ctx: &Context) {
                         ui.label(RichText::new(why).size(super::px(11.0)).italics().color(app.palette.text_dim));
                     }
                 }
-                show_dir(app, ui, &root);
+                if app.roots.is_multi() {
+                    for (i, folder) in app.roots.folders().to_vec().iter().enumerate() {
+                        show_root(app, ui, i, folder);
+                    }
+                } else {
+                    show_dir(app, ui, &root);
+                }
                 // The empty space below the tree: menu for the workspace root.
                 let h = ui.available_height();
                 let rest = ui.allocate_response(
                     egui::vec2(ui.available_width(), if h.is_finite() { h.max(40.0) } else { 40.0 }),
                     egui::Sense::click(),
                 );
-                rest.context_menu(|ui| {
-                    if ui.button("New File…").clicked() {
-                        app.start_tree_edit(TreeEditKind::NewFile(root.clone()));
-                        ui.close();
-                    }
-                    if ui.button("New Folder…").clicked() {
-                        app.start_tree_edit(TreeEditKind::NewFolder(root.clone()));
-                        ui.close();
-                    }
-                    ui.separator();
-                    if ui.button(reveal_label()).clicked() {
-                        app.reveal_in_file_manager(&root);
-                        ui.close();
-                    }
-                    if ui.button("Open in Integrated Terminal").clicked() {
-                        app.new_terminal_in(root.clone());
-                        app.show_terminal = true;
-                        app.focus = Focus::Terminal;
-                        ui.close();
-                    }
-                });
+                rest.context_menu(|ui| folder_menu(app, ui, &root, false));
             });
         });
+}
+
+/// The menu of a folder of the workspace (its row, or the space below the
+/// tree for the first one).
+fn folder_menu(app: &mut QellApp, ui: &mut egui::Ui, folder: &Path, removable: bool) {
+    if ui.button("New File…").clicked() {
+        app.start_tree_edit(TreeEditKind::NewFile(folder.to_path_buf()));
+        ui.close();
+    }
+    if ui.button("New Folder…").clicked() {
+        app.start_tree_edit(TreeEditKind::NewFolder(folder.to_path_buf()));
+        ui.close();
+    }
+    ui.separator();
+    if ui.button(reveal_label()).clicked() {
+        app.reveal_in_file_manager(folder);
+        ui.close();
+    }
+    if ui.button("Open in Integrated Terminal").clicked() {
+        app.new_terminal_in(folder.to_path_buf());
+        app.show_terminal = true;
+        app.focus = Focus::Terminal;
+        ui.close();
+    }
+    ui.separator();
+    if ui.button("Add Folder to Workspace…").clicked() {
+        ui.close();
+        app.pending_commands.push(Command::AddFolder);
+    }
+    if removable && ui.button("Remove Folder from Workspace").clicked() {
+        ui.close();
+        app.remove_folder(folder);
+    }
+}
+
+/// One folder of a workspace of several: its name as a header (with its
+/// branch), open by default, and its tree below.
+fn show_root(app: &mut QellApp, ui: &mut egui::Ui, i: usize, folder: &Path) {
+    let id = ui.make_persistent_id(("workspace-folder", folder));
+    if app.reveal.as_ref().is_some_and(|r| r.starts_with(folder)) {
+        let mut state = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, true);
+        state.set_open(true);
+        state.store(ui.ctx());
+    }
+    let (text, dim) = (app.palette.text, app.palette.text_dim);
+    let font_size = app.font_size;
+    let mut label = LayoutJob::default();
+    let fmt = |font_id: FontId, color| TextFormat { font_id, color, ..Default::default() };
+    label.append(&app.roots.label(i).to_uppercase(), 0.0, fmt(FontId::proportional(super::px(12.0)), text));
+    let prefix = app.roots.prefix(i);
+    let branch = app
+        .git_status
+        .as_ref()
+        .filter(|_| app.config.tree_branches && app.config.git_status)
+        .and_then(|ws| ws.repos.iter().find(|(rel, _)| *rel == prefix))
+        .map(|(_, st)| st.branch.clone().unwrap_or_else(|| "detached".into()));
+    if let Some(b) = branch {
+        label.append("\u{e0a0}", 10.0, fmt(FontId::monospace(font_size - super::px(2.0)), dim));
+        label.append(&elide_branch(&b), 3.0, fmt(FontId::proportional(font_size - super::px(2.0)), dim));
+    }
+    let (_, header, _) = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, true)
+        .show_header(ui, |ui| {
+            ui.add(egui::Label::new(label).sense(egui::Sense::click()).selectable(false))
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+        })
+        .body_unindented(|ui| {
+            ui.indent(id.with("body"), |ui| show_dir(app, ui, folder));
+        });
+    if header.inner.clicked() {
+        let mut state = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, true);
+        state.toggle(ui);
+        state.store(ui.ctx());
+    }
+    let header = header.inner.on_hover_text(folder.display().to_string());
+    header.context_menu(|ui| folder_menu(app, ui, folder, i > 0));
 }
 
 /// The thin bar on the far left: Explorer and Source Control, VS Code style.

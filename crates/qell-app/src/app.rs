@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use egui::{Context, Key, Modifiers};
 use qell_core::conflict::Choice;
+use qell_core::workspace::Roots;
 use qell_core::{Buffer, Cursor, LanguageRegistry, Position};
 use qell_git::{RepoStatus, Watcher as GitWatcher, WorkspaceStatus};
 use qell_lsp::convert::from_lsp_position;
@@ -418,7 +419,11 @@ type SessionKey = (Vec<PathBuf>, usize, Option<(usize, bool)>);
 pub struct QellApp {
     pub config: Config,
     pub palette: Palette,
+    /// The folder opened first: terminals, agents and dialogs start here.
     pub root: PathBuf,
+    /// Every folder of the window, `root` first (File: Add Folder to
+    /// Workspace…). Workspace-relative paths go through it.
+    pub roots: Roots,
     pub docs: Vec<Document>,
     pub active: usize,
     /// The editor split in two, side by side (View: Split Editor).
@@ -623,14 +628,22 @@ impl QellApp {
             })
             .unwrap_or_default();
 
-        let lsp = new_lsp(&cc.egui_ctx, &root, &config);
+        // The folders added to this one last time come back with it.
+        let session = crate::session::Store::load();
+        let roots = if config.restore_session {
+            workspace_roots(&root, session.take(&root).folders)
+        } else {
+            Roots::single(root.clone())
+        };
+        let mut lsp = new_lsp(&cc.egui_ctx, &root, &config);
+        lsp.set_folders(roots.extra().to_vec());
 
-        let git = GitWatcher::new(root.clone(), config.git_scan());
+        let git = GitWatcher::new(roots.clone(), config.git_scan());
         let wake: qell_index::Waker = {
             let ctx = cc.egui_ctx.clone();
             std::sync::Arc::new(move || ctx.request_repaint())
         };
-        let indexer = qell_index::Indexer::new(root.clone(), config.ignore.clone(), Some(wake.clone()));
+        let indexer = qell_index::Indexer::new(roots.clone(), config.ignore.clone(), Some(wake.clone()));
         let searcher = qell_index::Searcher::new(indexer.index(), Some(wake));
         let (git_base_tx, git_base_rx) = std::sync::mpsc::channel();
         let (blame_tx, blame_rx) = std::sync::mpsc::channel();
@@ -672,7 +685,8 @@ impl QellApp {
             blame_tx,
             blame_rx,
             find: Default::default(),
-            session: crate::session::Store::load(),
+            session,
+            roots,
             session_key: (Vec::new(), 0, None),
             recent: crate::recent::Recent::load(),
             reveal: None,
@@ -779,6 +793,7 @@ impl QellApp {
             ws.split =
                 Some(crate::session::Split { other, right_focused: s.right_focused, ratio: s.ratio, other_cursor: cursor });
         }
+        ws.folders = self.roots.extra().to_vec();
         let split_key = ws.split.as_ref().map(|s| (s.other, s.right_focused));
         ((paths, ws.active, split_key), ws)
     }
@@ -899,7 +914,9 @@ impl QellApp {
 
     pub fn open_file(&mut self, path: PathBuf) {
         let path = std::fs::canonicalize(&path).unwrap_or(path);
-        self.recent.record(&self.root, &path);
+        // Counted in the folder it belongs to (the shortcuts are the first's).
+        let folder = self.roots.folder_of(&path).map_or_else(|| self.root.clone(), |i| self.roots.folders()[i].clone());
+        self.recent.record(&folder, &path);
         if let Some(i) = self.docs.iter().position(|d| d.buffer.path() == Some(path.as_path())) {
             self.active = i;
             self.show_editor_area();
@@ -928,7 +945,7 @@ impl QellApp {
             self.show_editor_area();
             return;
         }
-        match qell_git::graph::file_diff(&self.root.join(repo), commit, file) {
+        match qell_git::graph::file_diff(&self.roots.abs(repo), commit, file) {
             Ok(diff) => {
                 use qell_git::graph::LineKind;
                 let marks = diff
@@ -962,9 +979,17 @@ impl QellApp {
         // Keep the tabs of the folder being left.
         self.save_session();
         self.lsp.shutdown_all();
+        // The folders that were with it last time come back with it.
+        let roots = if self.config.restore_session {
+            workspace_roots(&path, self.session.take(&path).folders)
+        } else {
+            Roots::single(path.clone())
+        };
         self.lsp = new_lsp(&self.egui_ctx, &path, &self.config);
-        self.git.set_root(path.clone());
-        self.indexer.set_root(path.clone());
+        self.lsp.set_folders(roots.extra().to_vec());
+        self.git.set_roots(roots.clone());
+        self.indexer.set_roots(roots.clone());
+        self.roots = roots;
         self.errors.clear();
         self.problems.clear();
         self.search = Default::default();
@@ -999,6 +1024,43 @@ impl QellApp {
             1 => self.notify(format!("Opened {name}, with its tab")),
             n => self.notify(format!("Opened {name}, with its {n} tabs")),
         }
+    }
+
+    /// Show another folder in this window, beside the ones there.
+    pub fn add_folder(&mut self, path: PathBuf) {
+        let path = std::fs::canonicalize(&path).unwrap_or(path);
+        if let Err(e) = self.roots.can_add(&path) {
+            return self.notify(format!("Not added: {e}."));
+        }
+        let roots = self.roots.with(path.clone());
+        self.set_roots(roots);
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string());
+        self.notify(format!("Added {name} to the workspace"));
+    }
+
+    /// Take a folder added to the window out of it (the files stay where
+    /// they are; its open tabs stay open).
+    pub fn remove_folder(&mut self, path: &Path) {
+        if self.roots.folders().first().is_some_and(|f| f == path) {
+            return;
+        }
+        let roots = self.roots.without(path);
+        self.set_roots(roots);
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        self.notify(format!("Removed {name} from the workspace"));
+    }
+
+    /// The window's folders changed: index, git, language servers and the
+    /// tree follow, and the session remembers them.
+    fn set_roots(&mut self, roots: Roots) {
+        self.lsp.set_folders(roots.extra().to_vec());
+        self.git.set_roots(roots.clone());
+        self.indexer.set_roots(roots.clone());
+        self.roots = roots;
+        self.git_status = None;
+        self.tree_cache.clear();
+        self.command_palette.files.clear();
+        self.save_session();
     }
 
     /// List the folders opened before, to open one.
@@ -1081,8 +1143,8 @@ impl QellApp {
         // Only this file changed: its repository and its index entry.
         match doc.buffer.path().map(Path::to_path_buf) {
             Some(path) => {
-                if let Ok(rel) = path.strip_prefix(&self.root) {
-                    self.git.refresh_path(rel.to_path_buf());
+                if let Some(rel) = self.roots.rel(&path) {
+                    self.git.refresh_path(rel);
                 } else {
                     self.git.refresh();
                 }
@@ -1503,7 +1565,7 @@ impl QellApp {
                 let end = if l.range.end.line == l.range.start.line { from_lsp_position(line_text, l.range.end) } else { start };
                 let lead = line_text.chars().take_while(|c| c.is_whitespace()).count();
                 let preview: String = line_text.trim().chars().take(200).collect();
-                let rel = path.strip_prefix(&self.root).unwrap_or(&path).to_path_buf();
+                let rel = self.roots.rel(&path).unwrap_or_else(|| path.clone());
                 Some(views::search::ListItem {
                     preview_range: (start.col.saturating_sub(lead), end.col.max(start.col).saturating_sub(lead)),
                     path,
@@ -2583,7 +2645,7 @@ impl QellApp {
 
     /// The path relative to the workspace, as shown in the tree.
     pub fn relative_path(&self, path: &Path) -> String {
-        path.strip_prefix(&self.root).unwrap_or(path).to_string_lossy().into_owned()
+        self.roots.rel(path).map_or_else(|| path.to_string_lossy().into_owned(), |r| r.to_string_lossy().into_owned())
     }
 
     /// Where the cursor is now, for navigation history.
@@ -2700,6 +2762,7 @@ impl QellApp {
             // re-opened with them on the next sync.
             self.lsp.shutdown_all();
             self.lsp = new_lsp(&self.egui_ctx, &self.root, &self.config);
+            self.lsp.set_folders(self.roots.extra().to_vec());
         }
         self.config_dirty_since = Some(Instant::now());
     }
@@ -2735,20 +2798,21 @@ impl QellApp {
             return None;
         }
         let st = self.git_status.as_ref()?;
-        st.status_of(path.strip_prefix(&self.root).ok()?)
+        st.status_of(&self.roots.rel(path)?)
     }
 
     /// The repository of the active document, else the workspace's own,
     /// with its workspace-relative root.
     pub fn active_repo(&self) -> Option<(&Path, &RepoStatus)> {
         let ws = self.git_status.as_ref()?;
-        let doc_rel = self.docs.get(self.active).and_then(|d| d.buffer.path()).and_then(|p| p.strip_prefix(&self.root).ok());
-        doc_rel.and_then(|rel| ws.repo_for(rel)).or_else(|| ws.repo_for(Path::new(""))).map(|(root, st)| (root.as_path(), st))
+        let doc_rel = self.docs.get(self.active).and_then(|d| d.buffer.path()).and_then(|p| self.roots.rel(p));
+        let first = self.roots.prefix(0);
+        doc_rel.and_then(|rel| ws.repo_for(&rel)).or_else(|| ws.repo_for(&first)).map(|(root, st)| (root.as_path(), st))
     }
 
     /// What git lists as changed, as absolute paths.
     fn changed_paths(&self, st: Option<&qell_git::WorkspaceStatus>) -> Vec<PathBuf> {
-        st.map(|st| st.changed_paths().map(|p| self.root.join(p)).collect()).unwrap_or_default()
+        st.map(|st| st.changed_paths().map(|p| self.roots.abs(&p)).collect()).unwrap_or_default()
     }
 
     fn handle_git(&mut self, ctx: &Context) {
@@ -2907,6 +2971,11 @@ impl QellApp {
                 }
             }
             Command::OpenRecent => self.pick_recent_folder(),
+            Command::AddFolder => {
+                if let Some(p) = rfd::FileDialog::new().set_directory(&self.root).pick_folder() {
+                    self.add_folder(p);
+                }
+            }
             Command::ToggleAgent => self.toggle_agent(),
             Command::AgentNewSession => self.agent_new_session(),
             Command::AgentNewSessionWith => self.pick_agent(),
@@ -3174,7 +3243,7 @@ impl QellApp {
         p.selected = 0;
         p.needs_focus = true;
         if mode == PaletteMode::Files && p.files.is_empty() {
-            p.files = views::palette::collect_files(&self.root, &self.config.ignore);
+            p.files = self.roots.folders().iter().flat_map(|f| views::palette::collect_files(f, &self.config.ignore)).collect();
         }
     }
 
@@ -3460,7 +3529,7 @@ impl QellApp {
     /// Note a git command Qell ran, for the daily log.
     fn note_git(&self, repo: &Path, what: String) {
         if self.config.journal.enabled {
-            let repo = self.root.join(repo);
+            let repo = self.roots.abs(repo);
             crate::activity::record(&crate::activity::Event::Git { t: crate::activity::now(), repo, what });
         }
     }
@@ -3671,6 +3740,7 @@ impl QellApp {
                 Command::NewFile,
                 Command::OpenFile,
                 Command::OpenFolder,
+                Command::AddFolder,
                 Command::ShowExplorer,
                 Command::ShowSearch,
                 Command::ShowSourceControl,
@@ -3905,6 +3975,18 @@ fn same_file(a: &Path, b: &Path) -> bool {
 
 /// A language-server registry for `root` that wakes the UI whenever a
 /// server answers, with the user's command overrides.
+/// `root` and the folders remembered with it that are still there and
+/// still fit (not inside one another).
+fn workspace_roots(root: &Path, extra: Vec<PathBuf>) -> Roots {
+    let mut roots = Roots::single(root.to_path_buf());
+    for f in extra {
+        if f.is_dir() && roots.can_add(&f).is_ok() {
+            roots = roots.with(f);
+        }
+    }
+    roots
+}
+
 fn new_lsp(ctx: &Context, root: &Path, config: &Config) -> LspRegistry {
     let mut lsp = LspRegistry::new(root.to_path_buf());
     let ctx = ctx.clone();

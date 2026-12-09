@@ -91,13 +91,13 @@ pub fn show(app: &mut QellApp, ctx: &Context) {
                 .files
                 .iter()
                 .filter_map(|p| {
-                    let rel = p.strip_prefix(&root).unwrap_or(p).to_string_lossy();
+                    let rel = app.relative_path(p);
                     fuzzy_score(&query, &rel).map(|s| (s, p.clone()))
                 })
                 .collect();
             scored.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
             for (_, p) in scored.into_iter().take(200) {
-                let rel = p.strip_prefix(&root).unwrap_or(&p).to_string_lossy().into_owned();
+                let rel = app.relative_path(&p);
                 let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 choices.push((name, rel, Choice::File(p)));
             }

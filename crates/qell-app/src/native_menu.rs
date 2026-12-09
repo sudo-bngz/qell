@@ -144,6 +144,7 @@ pub fn layout() -> Vec<(&'static str, Vec<Entry>)> {
                 Cmd(C::OpenFile, Some("Open…")),
                 Cmd(C::OpenFolder, Some("Open Folder…")),
                 Cmd(C::OpenRecent, Some("Open Recent…")),
+                Cmd(C::AddFolder, Some("Add Folder to Workspace…")),
                 Separator,
                 Cmd(C::Save, None),
                 Cmd(C::SaveAs, Some("Save As…")),

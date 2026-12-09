@@ -346,7 +346,7 @@ impl crate::app::QellApp {
         };
         let text: Vec<String> = (first..=last).map(|l| doc.buffer.line(l)).collect();
         Some(Code {
-            file: path.strip_prefix(&self.root).unwrap_or(path).display().to_string(),
+            file: self.relative_path(path),
             language: doc.buffer.language().unwrap_or("text").to_string(),
             first_line: first + 1,
             text: text.join("\n"),

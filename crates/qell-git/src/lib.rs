@@ -17,6 +17,7 @@ pub mod graph;
 pub mod blame;
 pub mod refs;
 
+use qell_core::workspace::Roots;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -597,6 +598,11 @@ pub fn workspace_status(root: &Path, repos: &[PathBuf]) -> Option<WorkspaceStatu
 /// `git status` of each repository, a few at a time; `None` where git
 /// failed (a broken or half-cloned repository).
 fn statuses(root: &Path, repos: &[PathBuf]) -> Vec<(PathBuf, Option<RepoStatus>)> {
+    statuses_in(&|rel: &Path| root.join(rel), repos)
+}
+
+/// [`statuses`], each repository found where `abs` says.
+fn statuses_in(abs: &(dyn Fn(&Path) -> PathBuf + Sync), repos: &[PathBuf]) -> Vec<(PathBuf, Option<RepoStatus>)> {
     if repos.is_empty() {
         return Vec::new();
     }
@@ -609,7 +615,7 @@ fn statuses(root: &Path, repos: &[PathBuf]) -> Vec<(PathBuf, Option<RepoStatus>)
                     loop {
                         let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                         let Some(rel) = repos.get(i) else { break };
-                        out.push((rel.clone(), status(&root.join(rel))));
+                        out.push((rel.clone(), status(&abs(rel))));
                     }
                     out
                 })
@@ -667,8 +673,23 @@ enum Request {
     /// Look again; with a workspace-relative path, that file's
     /// repository is refreshed for sure.
     Refresh(Option<PathBuf>),
-    SetRoot(PathBuf),
+    SetRoots(Roots),
     SetOptions(ScanOptions),
+}
+
+/// The repositories of every folder of the workspace, as workspace-relative
+/// paths (see [`Roots`]), and whether the search stopped at [`MAX_REPOS`].
+fn discover_roots(roots: &Roots, opts: &ScanOptions) -> (Vec<PathBuf>, bool) {
+    let mut all = Vec::new();
+    for (i, folder) in roots.folders().iter().enumerate() {
+        let (found, more) = discover_capped(folder, opts);
+        let prefix = roots.prefix(i);
+        all.extend(found.into_iter().map(|r| if r.as_os_str().is_empty() { prefix.clone() } else { prefix.join(r) }));
+        if more {
+            return (all, true);
+        }
+    }
+    (all, false)
 }
 
 /// Keeps a [`WorkspaceStatus`] up to date on a background thread: refreshes
@@ -693,13 +714,13 @@ const MAX_INTERVAL: Duration = Duration::from_secs(20);
 const REDISCOVER_EVERY: u32 = 10;
 
 impl Watcher {
-    pub fn new(root: PathBuf, opts: ScanOptions) -> Self {
+    pub fn new(roots: Roots, opts: ScanOptions) -> Self {
         let (req_tx, req_rx) = mpsc::channel::<Request>();
         let (res_tx, res_rx) = mpsc::channel();
         thread::Builder::new()
             .name("qell-git".into())
             .spawn(move || {
-                let (mut root, mut opts) = (root, opts);
+                let (mut roots, mut opts) = (roots, opts);
                 let mut last: Option<Option<WorkspaceStatus>> = None;
                 let mut repos: Option<Vec<PathBuf>> = None;
                 let mut truncated = false;
@@ -713,11 +734,11 @@ impl Watcher {
                 let mut cycles = 0u32;
                 loop {
                     if repos.is_none() || cycles.is_multiple_of(REDISCOVER_EVERY) {
-                        let (found, more) = discover_capped(&root, &opts);
+                        let (found, more) = discover_roots(&roots, &opts);
                         if more && !warned {
                             log::warn!(
                                 "more than {MAX_REPOS} git repositories under {}; following the first ones",
-                                root.display()
+                                roots.primary().display()
                             );
                             warned = true;
                         }
@@ -733,7 +754,8 @@ impl Watcher {
                         known.iter().filter(|(_, s)| s.changed_files() > 0).map(|(r, _)| r.clone()).collect();
                     let batch = round(all, &hot, &dirty, &|r| known.contains_key(r) || failed.contains(r), &mut cursor);
                     hot.clear();
-                    for (rel, st) in statuses(&root, &batch) {
+                    let abs = |rel: &Path| roots.abs(rel);
+                    for (rel, st) in statuses_in(&abs, &batch) {
                         match st {
                             Some(st) => {
                                 failed.remove(&rel);
@@ -770,8 +792,8 @@ impl Watcher {
                                 repos = None;
                                 hot_paths.extend(path);
                             }
-                            Request::SetRoot(r) => {
-                                root = r;
+                            Request::SetRoots(r) => {
+                                roots = r;
                                 repos = None;
                                 last = None;
                                 known.clear();
@@ -802,9 +824,9 @@ impl Watcher {
         let _ = self.tx.send(Request::Refresh(Some(rel)));
     }
 
-    /// Switch to another workspace.
-    pub fn set_root(&self, root: PathBuf) {
-        let _ = self.tx.send(Request::SetRoot(root));
+    /// Switch to other folders.
+    pub fn set_roots(&self, roots: Roots) {
+        let _ = self.tx.send(Request::SetRoots(roots));
     }
 
     /// Change how deep repositories are looked for.
@@ -1131,6 +1153,28 @@ mod tests {
         assert!(c(1).uncommitted());
         assert_eq!(c(2).sha, c(0).sha);
         assert!(crate::blame::blame(root, "missing.txt", None).is_err());
+    }
+
+    #[test]
+    fn several_folders_each_with_their_repositories() {
+        if !git_available() {
+            return;
+        }
+        let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        init_repo(a.path());
+        std::fs::create_dir_all(b.path().join("svc")).unwrap();
+        init_repo(&b.path().join("svc"));
+        std::fs::write(b.path().join("svc/new.txt"), "n").unwrap();
+        let roots = Roots::new(vec![a.path().to_path_buf(), b.path().to_path_buf()]);
+        let (repos, more) = discover_roots(&roots, &ScanOptions { depth: 1, ..Default::default() });
+        let (la, lb) = (roots.label(0).to_string(), roots.label(1).to_string());
+        assert_eq!(repos, vec![PathBuf::from(&la), Path::new(&lb).join("svc")]);
+        assert!(!more);
+        let abs = |rel: &Path| roots.abs(rel);
+        let st: Vec<(PathBuf, RepoStatus)> = statuses_in(&abs, &repos).into_iter().filter_map(|(r, s)| Some((r, s?))).collect();
+        let ws = WorkspaceStatus::merge(st);
+        assert_eq!(ws.status_of(&Path::new(&lb).join("svc/new.txt")), Some(FileStatus::Untracked));
+        assert_eq!(ws.repo_for(&Path::new(&lb).join("svc/new.txt")).map(|(r, _)| r.clone()), Some(Path::new(&lb).join("svc")));
     }
 
     #[test]

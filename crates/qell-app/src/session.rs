@@ -64,6 +64,10 @@ pub struct Workspace {
     /// The editor was split.
     #[serde(default)]
     pub split: Option<Split>,
+    /// Folders added to the window besides this one (File: Add Folder to
+    /// Workspace…).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub folders: Vec<PathBuf>,
 }
 
 /// Shells remembered per workspace, at most.
@@ -118,6 +122,7 @@ impl Store {
             }
         }
         out.panel = ws.panel && !out.shells.is_empty();
+        out.folders = ws.folders.iter().filter(|f| f.is_dir()).cloned().collect();
         out
     }
 

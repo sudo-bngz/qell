@@ -780,13 +780,15 @@ impl crate::app::QellApp {
             return Err(RpcError { code: -32602, message: "path must be absolute".into() });
         };
         // No `..` to climb out with.
-        let inside = path.starts_with(&self.root) && !path.components().any(|c| matches!(c, std::path::Component::ParentDir));
+        // Any folder of the window will do.
+        let inside =
+            self.roots.folder_of(&path).is_some() && !path.components().any(|c| matches!(c, std::path::Component::ParentDir));
         if inside {
             Ok(path)
         } else {
             Err(RpcError {
                 code: -32000,
-                message: format!("{} is outside the folder open in Qell ({})", path.display(), self.root.display()),
+                message: format!("{} is outside the folders open in Qell ({})", path.display(), self.root.display()),
             })
         }
     }

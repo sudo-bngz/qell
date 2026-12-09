@@ -5,6 +5,15 @@ All notable changes to Qell. Versions follow [Semantic Versioning](https://semve
 
 ## [Unreleased]
 
+### Added
+
+- **Several folders in one window**: *File → Add Folder to Workspace…*
+  shows another folder beside the first, as its own section of the tree
+  (with its branch, and *Remove Folder from Workspace* in its menu).
+  Search, Go to File, go to definition and Source Control cover every
+  folder; language servers start inside the folder a file is in. The
+  folders come back with the first one, like its tabs.
+
 ### Changed
 
 - **A new icon**: the `q` on an 8×8 LED matrix, on a rounded tile, in

@@ -21,6 +21,9 @@ type Key = (String, PathBuf);
 
 pub struct Registry {
     root: PathBuf,
+    /// Other folders of the workspace: a file in one of them is rooted
+    /// within it, as `root` bounds the others.
+    folders: Vec<PathBuf>,
     /// User-configured server commands, overriding the built-in ones.
     overrides: HashMap<String, Vec<String>>,
     clients: HashMap<Key, Client>,
@@ -44,6 +47,7 @@ impl Registry {
         let (events_tx, events_rx) = unbounded();
         Self {
             root,
+            folders: Vec::new(),
             overrides: HashMap::new(),
             clients: HashMap::new(),
             failed: HashSet::new(),
@@ -65,6 +69,11 @@ impl Registry {
 
     pub fn set_override(&mut self, lang_id: impl Into<String>, command: Vec<String>) {
         self.overrides.insert(lang_id.into(), command);
+    }
+
+    /// The workspace's other folders (see [`Self::project_root`]).
+    pub fn set_folders(&mut self, folders: Vec<PathBuf>) {
+        self.folders = folders;
     }
 
     pub fn root(&self) -> &Path {
@@ -108,7 +117,12 @@ impl Registry {
     /// Where the server for this file belongs: its own project, not
     /// necessarily the folder you opened.
     pub fn project_root(&self, lang_id: &str, file: Option<&Path>) -> PathBuf {
-        crate::roots::project_root(file, &self.root, lang_id)
+        // The folder of the workspace holding the file bounds the search:
+        // the first one, or another one added to the window.
+        let bound = file
+            .and_then(|f| self.folders.iter().filter(|d| f.starts_with(d)).max_by_key(|d| d.components().count()))
+            .unwrap_or(&self.root);
+        crate::roots::project_root(file, bound, lang_id)
     }
 
     /// The key of the project a language was last used in.

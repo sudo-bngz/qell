@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+qell-core.workspace = true
 log.workspace = true
 
 [dev-dependencies]

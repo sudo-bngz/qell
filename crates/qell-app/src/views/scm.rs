@@ -4,6 +4,7 @@
 //! Git commands run on a background thread: commit hooks (pre-commit,
 //! linters, signing) can take seconds and must not freeze the editor.
 
+use qell_core::workspace::Roots;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -98,14 +99,14 @@ impl Default for ScmState {
 impl ScmState {
     pub fn spawn(
         &mut self,
-        root: &Path,
+        roots: &Roots,
         repo: &Path,
         kind: JobKind,
         job: impl FnOnce(&Path) -> Result<String, String> + Send + 'static,
     ) {
         self.busy.insert(repo.to_path_buf());
         let tx = self.tx.clone();
-        let (dir, repo) = (root.join(repo), repo.to_path_buf());
+        let (dir, repo) = (roots.abs(repo), repo.to_path_buf());
         std::thread::spawn(move || {
             let result = job(&dir);
             let _ = tx.send(JobResult { repo, kind, result });
@@ -127,7 +128,7 @@ fn px(size: f32) -> f32 {
 }
 
 fn stage(app: &mut QellApp, repo: &Path, paths: Vec<PathBuf>) {
-    let root = app.root.clone();
+    let root = app.roots.clone();
     app.scm.spawn(&root, repo, JobKind::Stage, move |dir| {
         let refs: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
         qell_git::stage(dir, &refs).map(|_| String::new())
@@ -135,7 +136,7 @@ fn stage(app: &mut QellApp, repo: &Path, paths: Vec<PathBuf>) {
 }
 
 fn unstage(app: &mut QellApp, repo: &Path, paths: Vec<PathBuf>) {
-    let root = app.root.clone();
+    let root = app.roots.clone();
     app.scm.spawn(&root, repo, JobKind::Unstage, move |dir| {
         let refs: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
         qell_git::unstage(dir, &refs).map(|_| String::new())
@@ -147,13 +148,14 @@ fn commit(app: &mut QellApp, repo: &Path) {
     if message.trim().is_empty() {
         return;
     }
-    let root = app.root.clone();
+    let root = app.roots.clone();
     app.scm.spawn(&root, repo, JobKind::Commit, move |dir| qell_git::commit(dir, &message));
 }
 
 /// Display name of a repository: its folder, or the workspace's.
 fn repo_name(app: &QellApp, rel: &Path) -> String {
-    let path = if rel.as_os_str().is_empty() { app.root.as_path() } else { rel };
+    let abs = app.roots.abs(rel);
+    let path = if rel.as_os_str().is_empty() || app.roots.is_multi() { abs.as_path() } else { rel };
     path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string())
 }
 
@@ -445,7 +447,7 @@ fn show_repo(app: &mut QellApp, ui: &mut egui::Ui, rel: &Path, st: &RepoStatus) 
         if s == FileStatus::Deleted {
             app.notify(format!("{} was deleted", p.display()));
         } else {
-            app.open_file(app.root.join(rel).join(p));
+            app.open_file(app.roots.abs(rel).join(p));
         }
     }
 }
@@ -481,7 +483,7 @@ fn more_line(app: &mut QellApp, ui: &mut egui::Ui, rel: &Path, staged: bool, len
 fn show_stashes(app: &mut QellApp, ui: &mut egui::Ui, rel: &Path, busy: bool, has_changes: bool) {
     use crate::app::StashAction;
     let dim = app.palette.text_dim;
-    let dir = app.root.join(rel);
+    let dir = app.roots.abs(rel);
     let list = app.scm.stashes.entry(rel.to_path_buf()).or_insert_with(|| qell_git::refs::stashes(&dir)).clone();
     let stashes = list.unwrap_or_default();
     let open = app.scm.stashes_open.contains(rel);
@@ -625,7 +627,7 @@ impl ScmState {
     }
 
     /// Load the history of `repo` in the background if it is missing or stale.
-    fn ensure_graph(&mut self, root: &Path, repo: &Path, key: String, ctx: &egui::Context) {
+    fn ensure_graph(&mut self, roots: &Roots, repo: &Path, key: String, ctx: &egui::Context) {
         let g = self.graphs.get(repo);
         if g.is_some_and(|g| g.loading || g.key == key) {
             return;
@@ -638,7 +640,7 @@ impl ScmState {
             loading: false,
         });
         entry.loading = true;
-        let (tx, dir, repo, ctx) = (self.graph_tx.clone(), root.join(repo), repo.to_path_buf(), ctx.clone());
+        let (tx, dir, repo, ctx) = (self.graph_tx.clone(), roots.abs(repo), repo.to_path_buf(), ctx.clone());
         std::thread::spawn(move || {
             let result = qell_git::graph::log(&dir, HISTORY);
             let _ = tx.send((repo, key, result));
@@ -761,7 +763,7 @@ fn show_graph(app: &mut QellApp, ui: &mut egui::Ui, repos: &[(PathBuf, RepoStatu
     if app.scm.graph_folded {
         return;
     }
-    let root = app.root.clone();
+    let root = app.roots.clone();
     let ctx = ui.ctx().clone();
     app.scm.ensure_graph(&root, &repo, graph_key(st), &ctx);
 
@@ -938,7 +940,7 @@ fn show_graph(app: &mut QellApp, ui: &mut egui::Ui, repos: &[(PathBuf, RepoStatu
         if !app.scm.expanded.remove(&c.hash) {
             app.scm.expanded.insert(c.hash.clone());
             if !app.scm.commit_files.contains_key(&c.hash) {
-                let files = qell_git::graph::changed_files(&app.root.join(&repo), &c);
+                let files = qell_git::graph::changed_files(&app.roots.abs(&repo), &c);
                 app.scm.commit_files.insert(c.hash.clone(), files);
             }
         }

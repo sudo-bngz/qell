@@ -43,14 +43,14 @@ pub fn show(app: &mut QellApp, ui: &mut egui::Ui) {
         );
         return;
     }
-    let root = app.root.clone();
     let mut go: Option<(PathBuf, Diagnostic)> = None;
     let files: Vec<(PathBuf, Vec<Diagnostic>)> =
         ordered(&app.problems).into_iter().map(|(p, v)| (p.clone(), v.clone())).collect();
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 1.0;
         for (path, problems) in &files {
-            let rel = path.strip_prefix(&root).unwrap_or(path);
+            let rel_buf = app.roots.rel(path).unwrap_or_else(|| path.clone());
+            let rel = rel_buf.as_path();
             let name = rel.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let dir = rel.parent().filter(|p| !p.as_os_str().is_empty()).map(|p| p.display().to_string());
             let (icon, icon_color) = icons::for_file(path);
