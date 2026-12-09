@@ -23,6 +23,44 @@ pub mod status;
 pub mod terminal;
 pub mod tests;
 
+thread_local! {
+    /// The editor's font size over the default, set once a frame.
+    static SCALE: std::cell::Cell<f32> = const { std::cell::Cell::new(1.0) };
+}
+
+/// The editor's default font size: the size the panes were drawn for.
+pub const DEFAULT_FONT_SIZE: f32 = 14.0;
+
+/// Follow this editor font size (its zoom aside, which scales everything)
+/// in the panes drawn this frame.
+pub fn set_font_size(size: f32) {
+    SCALE.set((size / DEFAULT_FONT_SIZE).clamp(0.5, 3.0));
+}
+
+/// A size of a pane (text, row, icon) as drawn at the default font size,
+/// scaled to the editor's: the sidebar, the bottom panel and the find bar
+/// keep in step with the code.
+pub fn px(size: f32) -> f32 {
+    size * SCALE.get()
+}
+
+/// The text styles of `ui` (buttons, text boxes, labels without a size of
+/// their own) scaled the same way. Call it once at the top of a pane.
+pub fn scale_text(ui: &mut egui::Ui) {
+    let scale = SCALE.get();
+    if (scale - 1.0).abs() < f32::EPSILON {
+        return;
+    }
+    let base = ui.ctx().style();
+    let style = ui.style_mut();
+    for (name, font) in style.text_styles.iter_mut() {
+        if let Some(b) = base.text_styles.get(name) {
+            font.size = b.size * scale;
+        }
+    }
+    style.spacing.interact_size.y = base.spacing.interact_size.y * scale;
+}
+
 /// A curly underline from `x0` to `x1` along `y`, the way errors are
 /// marked: in the editor under the faulty code, in the file tree under
 /// the file (and the folders holding it).
@@ -64,4 +102,22 @@ pub fn hold_keyboard(ui: &egui::Ui, id: egui::Id, at: egui::Pos2) {
             egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true },
         );
     });
+}
+
+#[cfg(test)]
+mod scale_tests {
+    use super::{px, set_font_size};
+
+    #[test]
+    fn pane_sizes_follow_the_editor_font_size() {
+        set_font_size(14.0);
+        assert_eq!(px(11.0), 11.0);
+        set_font_size(21.0);
+        assert_eq!(px(14.0), 21.0);
+        assert_eq!(px(22.0), 33.0);
+        // A silly size doesn't make the panes unusable.
+        set_font_size(200.0);
+        assert_eq!(px(10.0), 30.0);
+        set_font_size(14.0);
+    }
 }

@@ -259,7 +259,7 @@ pub fn show(app: &mut QellApp, ui: &mut egui::Ui, area: Rect) {
     let (bg, border) = (p.chrome_bg, p.border);
     let colors = Colors { text: p.text, dim: p.text_dim, accent: p.accent, error: p.error };
     let dim = colors.dim;
-    let width = 460.0_f32.min(area.width() - 24.0);
+    let width = super::px(460.0).min(area.width() - 24.0);
     let pos = Pos2::new(area.right() - width - 14.0, area.top() + 6.0);
     let mut typing = false;
     let mut close = false;
@@ -275,15 +275,18 @@ pub fn show(app: &mut QellApp, ui: &mut egui::Ui, area: Rect) {
                 .inner_margin(egui::Margin::symmetric(8, 5))
                 .shadow(egui::epaint::Shadow { offset: [0, 2], blur: 8, spread: 0, color: Color32::from_black_alpha(60) })
                 .show(ui, |ui| {
+                    super::scale_text(ui);
                     ui.set_width(width - 16.0);
                     ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
                     // Fold the replace row open or shut, like VS Code's chevron.
                     ui.horizontal(|ui| {
                         let chevron = if app.find.replacing { icons::CHEVRON_DOWN } else { icons::CHEVRON_RIGHT };
                         let rows_h = if app.find.replacing { 46.0 } else { 22.0 };
-                        let btn = egui::Button::new(egui::RichText::new(chevron.to_string()).font(icons::font(13.0)).color(dim))
-                            .frame(false)
-                            .min_size(Vec2::new(16.0, rows_h));
+                        let btn = egui::Button::new(
+                            egui::RichText::new(chevron.to_string()).font(icons::font(super::px(13.0))).color(dim),
+                        )
+                        .frame(false)
+                        .min_size(Vec2::new(16.0, rows_h));
                         if ui.add(btn).on_hover_text("Toggle Replace").clicked() {
                             app.find.replacing = !app.find.replacing;
                         }
@@ -320,7 +323,7 @@ fn query_row(app: &mut QellApp, ui: &mut egui::Ui, c: &Colors, go_next: &mut Opt
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let icon_btn = |ui: &mut egui::Ui, icon: char, tip: &str| {
                 ui.add(
-                    egui::Button::new(egui::RichText::new(icon.to_string()).font(icons::font(13.0)).color(dim))
+                    egui::Button::new(egui::RichText::new(icon.to_string()).font(icons::font(super::px(13.0))).color(dim))
                         .frame(false)
                         .min_size(Vec2::new(20.0, 20.0)),
                 )
@@ -343,14 +346,15 @@ fn query_row(app: &mut QellApp, ui: &mut egui::Ui, c: &Colors, go_next: &mut Opt
                 (None, 0) => ("No results".into(), dim),
                 (None, n) => (format!("{} of {n}", app.find.current + 1), dim),
             };
-            ui.label(egui::RichText::new(label).size(11.0).color(color));
+            ui.label(egui::RichText::new(label).size(super::px(11.0)).color(color));
             ui.add_space(2.0);
 
             let toggle = |ui: &mut egui::Ui, on: &mut bool, icon: char, tip: &str| {
                 let color = if *on { accent } else { dim };
-                let btn = egui::Button::new(egui::RichText::new(icon.to_string()).font(icons::font(13.0)).color(color))
-                    .frame(*on)
-                    .min_size(Vec2::new(20.0, 20.0));
+                let btn =
+                    egui::Button::new(egui::RichText::new(icon.to_string()).font(icons::font(super::px(13.0))).color(color))
+                        .frame(*on)
+                        .min_size(Vec2::new(20.0, 20.0));
                 if ui.add(btn).on_hover_text(tip.to_string()).clicked() {
                     *on = !*on;
                 }
@@ -402,7 +406,8 @@ fn replace_row(app: &mut QellApp, ui: &mut egui::Ui, c: &Colors, action: &mut Op
             let btn = |ui: &mut egui::Ui, label: &str, tip: &str, on: bool| {
                 ui.add_enabled(
                     on,
-                    egui::Button::new(egui::RichText::new(label).size(11.0).color(dim)).min_size(Vec2::new(22.0, 20.0)),
+                    egui::Button::new(egui::RichText::new(label).size(super::px(11.0)).color(dim))
+                        .min_size(Vec2::new(22.0, 20.0)),
                 )
                 .on_hover_text(tip.to_string())
                 .clicked()

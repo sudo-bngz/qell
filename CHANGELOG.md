@@ -17,6 +17,15 @@ All notable changes to Qell. Versions follow [Semantic Versioning](https://semve
 
 ### Fixed
 
+- **The Search view, the Explorer and the bottom panel ignored the editor's
+  font size** (Search kept its own sizes, Problems and Tests stopped at
+  13). Every pane now scales with it — Source Control, Search, Explorer,
+  Outline, Problems, Tests, the terminal tabs and the find bar — text
+  boxes and rows included.
+- **The pointer flickered when resizing the terminal panel**, between the
+  resize arrows and the normal pointer, and the drag could scroll the
+  editor instead: the editor's thin scroll bar sat on the panel's border
+  and fought its handle. Scroll bars now keep clear of panel borders.
 - **Shift+Tab on a selection deleted it** on macOS (the key also arrives
   as a control character, which was typed over the selection). Tab and
   Shift+Tab now indent and outdent every selected line as a block, as one

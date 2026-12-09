@@ -34,7 +34,7 @@ fn source_of(d: &Diagnostic) -> String {
 
 pub fn show(app: &mut QellApp, ui: &mut egui::Ui) {
     let (text, dim, error, warning) = (app.palette.text, app.palette.text_dim, app.palette.error, app.palette.warning);
-    let size = app.font_size.min(13.0);
+    let size = super::px(13.0);
     if app.problems.is_empty() {
         ui.add_space(6.0);
         ui.label(RichText::new("No problems reported.").size(size).color(dim)).on_hover_text(
@@ -62,9 +62,9 @@ pub fn show(app: &mut QellApp, ui: &mut egui::Ui) {
                     job.append(&icon.to_string(), 0.0, f(icons::font(size + 1.0), icon_color));
                     job.append(&name, 6.0, f(FontId::proportional(size), text));
                     if let Some(dir) = &dir {
-                        job.append(dir, 8.0, f(FontId::proportional(size - 1.0), dim));
+                        job.append(dir, 8.0, f(FontId::proportional(size - super::px(1.0)), dim));
                     }
-                    job.append(&problems.len().to_string(), 8.0, f(FontId::proportional(size - 2.0), dim));
+                    job.append(&problems.len().to_string(), 8.0, f(FontId::proportional(size - super::px(2.0)), dim));
                     ui.label(job);
                 })
                 .body(|ui| {
@@ -82,12 +82,12 @@ pub fn show(app: &mut QellApp, ui: &mut egui::Ui) {
                         job.append(what, 8.0, f(text, size));
                         let src = source_of(d);
                         if !src.is_empty() {
-                            job.append(&src, 8.0, f(dim, size - 1.0));
+                            job.append(&src, 8.0, f(dim, size - super::px(1.0)));
                         }
                         job.append(
                             &format!("[Ln {}, Col {}]", d.range.start.line + 1, d.range.start.character + 1),
                             8.0,
-                            f(dim, size - 1.0),
+                            f(dim, size - super::px(1.0)),
                         );
                         let resp = ui
                             .add(egui::Label::new(job).truncate().sense(Sense::click()).selectable(false))

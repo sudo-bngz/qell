@@ -137,7 +137,7 @@ enum Row<'a> {
 
 fn toggle(ui: &mut egui::Ui, on: &mut bool, icon: char, tip: &str, accent: Color32, dim: Color32) -> bool {
     let color = if *on { Color32::WHITE } else { dim };
-    let b = egui::Button::new(RichText::new(icon.to_string()).font(icons::font(14.0)).color(color))
+    let b = egui::Button::new(RichText::new(icon.to_string()).font(icons::font(super::px(14.0))).color(color))
         .fill(if *on { accent.gamma_multiply(0.2) } else { Color32::TRANSPARENT })
         .min_size(egui::vec2(22.0, 22.0));
     let clicked = ui.add(b).on_hover_text(tip).on_hover_cursor(CursorIcon::PointingHand).clicked();
@@ -157,11 +157,11 @@ pub fn show_contents(app: &mut QellApp, ui: &mut egui::Ui) {
     let mut toggle_replace = false;
     ui.horizontal(|ui| {
         let chevron = if app.search.show_replace { icons::CHEVRON_DOWN } else { icons::CHEVRON_RIGHT };
-        let b = egui::Button::new(RichText::new(chevron.to_string()).font(icons::font(12.0)).color(dim))
+        let b = egui::Button::new(RichText::new(chevron.to_string()).font(icons::font(super::px(12.0))).color(dim))
             .frame(false)
             .min_size(egui::vec2(14.0, 14.0));
         toggle_replace = ui.add(b).on_hover_text("Toggle Replace").on_hover_cursor(CursorIcon::PointingHand).clicked();
-        ui.label(RichText::new("SEARCH").size(11.0).color(dim));
+        ui.label(RichText::new("SEARCH").size(super::px(11.0)).color(dim));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let label = if status.indexing && status.files == 0 {
                 "indexing…".to_string()
@@ -184,9 +184,9 @@ pub fn show_contents(app: &mut QellApp, ui: &mut egui::Ui) {
                     qell_index::FILE_LIMIT
                 ));
             }
-            ui.label(RichText::new(label).size(11.0).color(dim)).on_hover_text(tip);
+            ui.label(RichText::new(label).size(super::px(11.0)).color(dim)).on_hover_text(tip);
             if status.indexing {
-                ui.add(egui::Spinner::new().size(10.0));
+                ui.add(egui::Spinner::new().size(super::px(10.0)));
             }
         });
     });
@@ -247,10 +247,10 @@ pub fn show_contents(app: &mut QellApp, ui: &mut egui::Ui) {
     if let Some(list) = &app.search.list {
         let mut close = false;
         ui.horizontal(|ui| {
-            ui.label(RichText::new(&list.title).size(12.0).strong());
+            ui.label(RichText::new(&list.title).size(super::px(12.0)).strong());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let b =
-                    egui::Button::new(RichText::new(icons::CLOSE.to_string()).font(icons::font(13.0)).color(dim)).frame(false);
+                let b = egui::Button::new(RichText::new(icons::CLOSE.to_string()).font(icons::font(super::px(13.0))).color(dim))
+                    .frame(false);
                 close = ui.add(b).on_hover_text("Back to search").clicked();
             });
         });
@@ -266,13 +266,13 @@ pub fn show_contents(app: &mut QellApp, ui: &mut egui::Ui) {
 
     match &app.search.results {
         None if app.search.query.is_empty() => {
-            ui.label(RichText::new("Type to search all files of the workspace.").size(12.0).color(dim));
+            ui.label(RichText::new("Type to search all files of the workspace.").size(super::px(12.0)).color(dim));
         }
         None => {
-            ui.add(egui::Spinner::new().size(12.0));
+            ui.add(egui::Spinner::new().size(super::px(12.0)));
         }
         Some(Err(e)) => {
-            ui.label(RichText::new(e).size(12.0).color(app.palette.error));
+            ui.label(RichText::new(e).size(super::px(12.0)).color(app.palette.error));
         }
         Some(Ok(r)) => {
             let summary = if r.total == 0 {
@@ -287,7 +287,7 @@ pub fn show_contents(app: &mut QellApp, ui: &mut egui::Ui) {
                     if r.truncated { " (showing the first ones)" } else { "" }
                 )
             };
-            ui.label(RichText::new(summary).size(11.5).color(dim));
+            ui.label(RichText::new(summary).size(super::px(11.5)).color(dim));
             ui.add_space(2.0);
             let items: Vec<(PathBuf, PathBuf, ListItem)> = r
                 .files
@@ -324,7 +324,7 @@ fn replace_row(app: &mut QellApp, ui: &mut egui::Ui, dim: Color32, accent: Color
         ui.spacing_mut().item_spacing.x = 2.0;
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let can = total > 0 && !app.search.query.is_empty();
-            let b = egui::Button::new(RichText::new("Replace All").size(11.5))
+            let b = egui::Button::new(RichText::new("Replace All").size(super::px(11.5)))
                 .fill(if can { accent.gamma_multiply(0.2) } else { Color32::TRANSPARENT })
                 .min_size(egui::vec2(22.0, 22.0));
             let b = ui.add_enabled(can, b).on_hover_text("Replace every match in every file");
@@ -357,14 +357,16 @@ fn replace_row(app: &mut QellApp, ui: &mut egui::Ui, dim: Color32, accent: Color
     let what = if app.search.replace.is_empty() { "Delete".to_string() } else { "Replace".to_string() };
     let plural = |n: usize, s: &str| if n == 1 { format!("1 {s}") } else { format!("{n} {s}s") };
     ui.label(
-        RichText::new(format!("{what} {} in {}?", plural(matches, "match"), plural(in_files, "file"))).size(11.5).color(dim),
+        RichText::new(format!("{what} {} in {}?", plural(matches, "match"), plural(in_files, "file")))
+            .size(super::px(11.5))
+            .color(dim),
     );
     ui.horizontal(|ui| {
-        if ui.add(egui::Button::new(RichText::new(what).size(11.5)).fill(accent.gamma_multiply(0.2))).clicked() {
+        if ui.add(egui::Button::new(RichText::new(what).size(super::px(11.5))).fill(accent.gamma_multiply(0.2))).clicked() {
             app.search.confirm = None;
             app.replace_in_files();
         }
-        if ui.add(egui::Button::new(RichText::new("Cancel").size(11.5)).frame(false)).clicked() {
+        if ui.add(egui::Button::new(RichText::new("Cancel").size(super::px(11.5))).frame(false)).clicked() {
             app.search.confirm = None;
         }
     });
@@ -406,10 +408,10 @@ fn show_rows(
     let match_bg = Color32::from_rgba_unmultiplied(0xea, 0x5c, 0x00, 0x55); // VS Code's find match
     let mut toggle_file = None;
     let mut open = None;
-    egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, ROW, rows.len(), |ui, range| {
+    egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, super::px(ROW), rows.len(), |ui, range| {
         ui.spacing_mut().item_spacing.y = 0.0;
         for row in &rows[range] {
-            let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), ROW), egui::Sense::click());
+            let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), super::px(ROW)), egui::Sense::click());
             let p = ui.painter_at(rect);
             if resp.hovered() {
                 p.rect_filled(rect, 0.0, hover_bg);
@@ -417,7 +419,13 @@ fn show_rows(
             match row {
                 Row::File { path, rel, count, collapsed } => {
                     let chevron = if *collapsed { icons::CHEVRON_RIGHT } else { icons::CHEVRON_DOWN };
-                    p.text(rect.left_center() + egui::vec2(4.0, 0.0), egui::Align2::LEFT_CENTER, chevron, icons::font(12.0), dim);
+                    p.text(
+                        rect.left_center() + egui::vec2(4.0, 0.0),
+                        egui::Align2::LEFT_CENTER,
+                        chevron,
+                        icons::font(super::px(12.0)),
+                        dim,
+                    );
                     let name = rel.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                     let dir = rel.parent().map(|d| d.display().to_string()).unwrap_or_default();
                     let icon = app.config.file_icons.then(|| icons::for_file(rel));
@@ -426,17 +434,19 @@ fn show_rows(
                         job.append(
                             &dir,
                             6.0,
-                            TextFormat { font_id: FontId::proportional(11.0), color: dim, ..Default::default() },
+                            TextFormat { font_id: FontId::proportional(super::px(11.0)), color: dim, ..Default::default() },
                         );
                     }
                     job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - 60.0);
                     let g = ui.fonts_mut(|f| f.layout_job(job));
-                    p.galley(egui::pos2(rect.left() + 20.0, rect.center().y - g.size().y / 2.0), g, text);
+                    p.galley(egui::pos2(rect.left() + super::px(20.0), rect.center().y - g.size().y / 2.0), g, text);
                     // Count badge.
-                    let badge = ui.painter().layout_no_wrap(count.to_string(), FontId::proportional(10.5), text);
+                    let badge = ui.painter().layout_no_wrap(count.to_string(), FontId::proportional(super::px(10.5)), text);
                     let w = (badge.size().x + 10.0).max(18.0);
-                    let r =
-                        egui::Rect::from_center_size(rect.right_center() - egui::vec2(6.0 + w / 2.0, 0.0), egui::vec2(w, 16.0));
+                    let r = egui::Rect::from_center_size(
+                        rect.right_center() - egui::vec2(6.0 + w / 2.0, 0.0),
+                        egui::vec2(w, super::px(16.0)),
+                    );
                     p.rect_filled(r, 8.0, app.palette.hover.gamma_multiply(2.0));
                     p.galley(r.center() - badge.size() / 2.0, badge, text);
                     if resp.on_hover_text(path.display().to_string()).on_hover_cursor(CursorIcon::PointingHand).clicked() {
@@ -448,7 +458,7 @@ fn show_rows(
                     let chars: Vec<char> = item.preview.chars().collect();
                     let (a, b) = (item.preview_range.0.min(chars.len()), item.preview_range.1.min(chars.len()));
                     let fmt = |c: Color32, bg: Color32| TextFormat {
-                        font_id: FontId::proportional(12.5),
+                        font_id: FontId::proportional(super::px(12.5)),
                         color: c,
                         background: bg,
                         ..Default::default()
@@ -459,7 +469,7 @@ fn show_rows(
                     job.append(&chars[b..].iter().collect::<String>(), 0.0, fmt(dim, Color32::TRANSPARENT));
                     job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - 34.0);
                     let g = ui.fonts_mut(|f| f.layout_job(job));
-                    p.galley(egui::pos2(rect.left() + 30.0, rect.center().y - g.size().y / 2.0), g, text);
+                    p.galley(egui::pos2(rect.left() + super::px(30.0), rect.center().y - g.size().y / 2.0), g, text);
                     let resp = resp
                         .on_hover_text(format!("{}:{}", item.rel.display(), item.line + 1))
                         .on_hover_cursor(CursorIcon::PointingHand);

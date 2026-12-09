@@ -16,6 +16,7 @@ pub fn show(app: &mut QellApp, ctx: &Context) {
         .height_range(80.0..=1200.0)
         .frame(egui::Frame::new().fill(bg).stroke(Stroke::new(1.0_f32, border)).inner_margin(egui::Margin::symmetric(6, 4)))
         .show(ctx, |ui| {
+            super::scale_text(ui);
             // A click anywhere in the panel (padding included) focuses the
             // shell, not only on the character grid. Registered first so
             // the tabs and buttons on top keep their own clicks. Covers the
@@ -77,7 +78,7 @@ fn show_header(app: &mut QellApp, ui: &mut egui::Ui) {
                             let inner = egui::Frame::new().inner_margin(egui::Margin::symmetric(6, 1)).show(ui, |ui| {
                                 ui.horizontal(|ui| {
                                     ui.spacing_mut().item_spacing.x = 4.0;
-                                    ui.label(egui::RichText::new(label).size(11.0).color(color));
+                                    ui.label(egui::RichText::new(label).size(super::px(11.0)).color(color));
                                     // Only offer × per tab when there's a choice;
                                     // the panel × covers the single-shell case.
                                     multiple.then(|| ui.small_button("×").rect)
@@ -149,7 +150,11 @@ fn problems_tab(app: &mut QellApp, ui: &mut egui::Ui) {
         }
     }
     let open = app.problems_open;
-    let fmt = |color: Color32| egui::text::TextFormat { font_id: egui::FontId::proportional(11.0), color, ..Default::default() };
+    let fmt = |color: Color32| egui::text::TextFormat {
+        font_id: egui::FontId::proportional(super::px(11.0)),
+        color,
+        ..Default::default()
+    };
     let mut job = egui::text::LayoutJob::default();
     job.append("PROBLEMS", 0.0, fmt(if open { app.palette.text } else { app.palette.text_dim }));
     if errors > 0 {
@@ -188,7 +193,11 @@ fn tests_tab(app: &mut QellApp, ui: &mut egui::Ui) {
     let failed =
         named().filter(|o| o.status == Status::Failed).count() + run.outcomes.iter().filter(|o| o.name.is_empty()).count();
     let open = app.tests_open;
-    let fmt = |color: Color32| egui::text::TextFormat { font_id: egui::FontId::proportional(11.0), color, ..Default::default() };
+    let fmt = |color: Color32| egui::text::TextFormat {
+        font_id: egui::FontId::proportional(super::px(11.0)),
+        color,
+        ..Default::default()
+    };
     let mut job = egui::text::LayoutJob::default();
     job.append("TESTS", 0.0, fmt(if open { app.palette.text } else { app.palette.text_dim }));
     if run.exit.is_none() {

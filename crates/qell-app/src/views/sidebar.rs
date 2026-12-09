@@ -87,7 +87,7 @@ pub fn problem_line(d: &Diagnostic) -> String {
 fn problems_menu(app: &mut QellApp, ui: &mut egui::Ui, path: &Path) {
     let Some(errors) = app.errors.get(path).cloned() else { return };
     let dim = app.palette.text_dim;
-    ui.label(RichText::new(errors_text(errors.len(), "in this file")).size(11.0).color(app.palette.error));
+    ui.label(RichText::new(errors_text(errors.len(), "in this file")).size(super::px(11.0)).color(app.palette.error));
     for d in errors.iter().take(8) {
         let line = problem_line(d);
         let short = if line.chars().count() > 70 { format!("{}…", line.chars().take(69).collect::<String>()) } else { line };
@@ -97,7 +97,7 @@ fn problems_menu(app: &mut QellApp, ui: &mut egui::Ui, path: &Path) {
         }
     }
     if errors.len() > 8 {
-        ui.label(RichText::new(format!("and {} more", errors.len() - 8)).size(11.0).color(dim));
+        ui.label(RichText::new(format!("and {} more", errors.len() - 8)).size(super::px(11.0)).color(dim));
     }
     let shortcut = crate::commands::Command::QuickFix.shortcut_text(ui.ctx());
     if ui
@@ -125,7 +125,11 @@ fn folder_problems_menu(app: &mut QellApp, ui: &mut egui::Ui, dir: &Path) {
     }
     files.sort_by(|a, b| a.0.cmp(&b.0));
     let n = files.len();
-    ui.label(RichText::new(format!("{n} file{} with errors", if n == 1 { "" } else { "s" })).size(11.0).color(app.palette.error));
+    ui.label(
+        RichText::new(format!("{n} file{} with errors", if n == 1 { "" } else { "s" }))
+            .size(super::px(11.0))
+            .color(app.palette.error),
+    );
     for (path, first) in files.iter().take(8) {
         let rel = path.strip_prefix(dir).unwrap_or(path).display().to_string();
         if ui.button(rel).on_hover_text(problem_line(first)).clicked() {
@@ -134,7 +138,7 @@ fn folder_problems_menu(app: &mut QellApp, ui: &mut egui::Ui, dir: &Path) {
         }
     }
     if n > 8 {
-        ui.label(RichText::new(format!("and {} more", n - 8)).size(11.0).color(app.palette.text_dim));
+        ui.label(RichText::new(format!("and {} more", n - 8)).size(super::px(11.0)).color(app.palette.text_dim));
     }
     ui.separator();
 }
@@ -284,8 +288,8 @@ fn show_dir(app: &mut QellApp, ui: &mut egui::Ui, dir: &Path) {
             // A repository says which branch it is on, after its name.
             if let Some(branch) = branches.get(&e.path) {
                 let fmt = |font_id: FontId| TextFormat { font_id, color: folder_color, ..Default::default() };
-                label.append("\u{e0a0}", 10.0, fmt(FontId::monospace(font_size - 2.0)));
-                label.append(&elide_branch(branch), 3.0, fmt(FontId::proportional(font_size - 2.0)));
+                label.append("\u{e0a0}", 10.0, fmt(FontId::monospace(font_size - super::px(2.0))));
+                label.append(&elide_branch(branch), 3.0, fmt(FontId::proportional(font_size - super::px(2.0))));
             }
             let (_, header, _) = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, false)
                 .show_header(ui, |ui| {
@@ -311,10 +315,10 @@ fn show_dir(app: &mut QellApp, ui: &mut egui::Ui, dir: &Path) {
                             ui.add_space(6.0);
                             // Monospace: the dot only exists in the bundled Hack font.
                             if let Some(c) = dot {
-                                ui.label(RichText::new("●").monospace().size(10.0).color(c));
+                                ui.label(RichText::new("●").monospace().size(super::px(10.0)).color(c));
                             }
                             if let Some(age) = age {
-                                ui.label(RichText::new(age).size(11.0).color(folder_color));
+                                ui.label(RichText::new(age).size(super::px(11.0)).color(folder_color));
                             }
                         });
                     }
@@ -350,7 +354,7 @@ fn show_dir(app: &mut QellApp, ui: &mut egui::Ui, dir: &Path) {
                 right.append(
                     age,
                     0.0,
-                    TextFormat { font_id: FontId::proportional(11.0), color: folder_color, ..Default::default() },
+                    TextFormat { font_id: FontId::proportional(super::px(11.0)), color: folder_color, ..Default::default() },
                 );
             }
             if let (Some(s), Some(c)) = (git, color) {
@@ -359,7 +363,7 @@ fn show_dir(app: &mut QellApp, ui: &mut egui::Ui, dir: &Path) {
                     right.append(
                         s.badge(),
                         gap,
-                        TextFormat { font_id: FontId::proportional(12.0), color: c, ..Default::default() },
+                        TextFormat { font_id: FontId::proportional(super::px(12.0)), color: c, ..Default::default() },
                     );
                 }
             }
@@ -404,7 +408,7 @@ fn show_shortcuts(app: &mut QellApp, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         let title = if app.config.shortcuts_recent { "RECENT" } else { "MOST USED" };
         if ui
-            .add(egui::Label::new(RichText::new(title).size(11.0).color(dim)).sense(egui::Sense::click()))
+            .add(egui::Label::new(RichText::new(title).size(super::px(11.0)).color(dim)).sense(egui::Sense::click()))
             .on_hover_cursor(egui::CursorIcon::PointingHand)
             .on_hover_text("Show what you opened last instead")
             .clicked()
@@ -414,7 +418,7 @@ fn show_shortcuts(app: &mut QellApp, ui: &mut egui::Ui) {
         }
     });
     if shortcuts.folders.is_empty() && shortcuts.files.is_empty() {
-        ui.label(RichText::new("Files you open show up here.").size(11.0).italics().color(dim));
+        ui.label(RichText::new("Files you open show up here.").size(super::px(11.0)).italics().color(dim));
     }
     let active = app.docs.get(app.active).and_then(|d| d.buffer.path().map(Path::to_path_buf));
     let root = app.root.clone();
@@ -435,7 +439,7 @@ fn show_shortcuts(app: &mut QellApp, ui: &mut egui::Ui) {
             (false, None) => String::new(),
         };
         if !right.is_empty() {
-            button = button.right_text(RichText::new(shorten_dir(&right)).size(11.0).color(dim));
+            button = button.right_text(RichText::new(shorten_dir(&right)).size(super::px(11.0)).color(dim));
         }
         let hover = if e.is_dir { format!("{} — open it in the tree", e.path.display()) } else { e.path.display().to_string() };
         let resp = ui.add(button).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(hover);
@@ -486,10 +490,14 @@ fn tree_options(app: &mut QellApp, ui: &mut egui::Ui) {
     let (dim, on) = (app.palette.text_dim, app.palette.text);
     let word = |ui: &mut egui::Ui, text: &str, active: bool, hover: &str| {
         let color = if active { on } else { dim.gamma_multiply(0.75) };
-        ui.add(egui::Label::new(RichText::new(text).size(11.0).color(color)).sense(egui::Sense::click()).selectable(false))
-            .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .on_hover_text(hover)
-            .clicked()
+        ui.add(
+            egui::Label::new(RichText::new(text).size(super::px(11.0)).color(color))
+                .sense(egui::Sense::click())
+                .selectable(false),
+        )
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(hover)
+        .clicked()
     };
     let mut changed = false;
     ui.horizontal(|ui| {
@@ -541,7 +549,7 @@ fn tree_edit_row(app: &mut QellApp, ui: &mut egui::Ui, icon: (char, Color32)) {
     let Some(edit) = app.tree_edit.as_mut() else { return };
     let mut done = None;
     ui.horizontal(|ui| {
-        ui.label(RichText::new(icon.0.to_string()).font(icons::font(14.0)).color(icon.1));
+        ui.label(RichText::new(icon.0.to_string()).font(icons::font(super::px(14.0))).color(icon.1));
         let id = ui.id().with("tree_edit");
         if edit.fresh {
             // Focus it with the name selected, minus its extension (VS Code).
@@ -695,6 +703,7 @@ pub fn show(app: &mut QellApp, ctx: &Context) {
         .width_range(160.0..=600.0)
         .frame(egui::Frame::new().fill(bg).inner_margin(egui::Margin::symmetric(4, 6)))
         .show(ctx, |ui| {
+            super::scale_text(ui);
             // A rename or new entry only lives in the Explorer.
             if app.sidebar_view != SidebarView::Explorer {
                 app.tree_edit = None;
@@ -707,7 +716,7 @@ pub fn show(app: &mut QellApp, ctx: &Context) {
             }
             ui.horizontal(|ui| {
                 let title = app.root.file_name().map(|n| n.to_string_lossy().to_uppercase()).unwrap_or_default();
-                ui.label(RichText::new(title).size(11.0).color(app.palette.text_dim));
+                ui.label(RichText::new(title).size(super::px(11.0)).color(app.palette.text_dim));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.small_button("⟳").on_hover_text("Refresh").clicked() {
                         app.tree_cache.clear();
@@ -734,7 +743,7 @@ pub fn show(app: &mut QellApp, ctx: &Context) {
                         None
                     };
                     if let Some(why) = why {
-                        ui.label(RichText::new(why).size(11.0).italics().color(app.palette.text_dim));
+                        ui.label(RichText::new(why).size(super::px(11.0)).italics().color(app.palette.text_dim));
                     }
                 }
                 show_dir(app, ui, &root);

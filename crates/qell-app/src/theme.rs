@@ -9,6 +9,10 @@ use qell_git::FileStatus;
 /// Half-width of the panel resize handles (see `apply`).
 pub const RESIZE_GRAB_RADIUS: f32 = 2.0;
 
+/// Space between a scroll bar and the edge of its area, wider than a
+/// resize handle reaches.
+pub const SCROLL_BAR_MARGIN: f32 = RESIZE_GRAB_RADIUS + 2.0;
+
 pub struct Palette {
     pub syntax: Theme,
     pub editor_bg: Color32,
@@ -146,7 +150,12 @@ impl Palette {
         style.spacing.button_padding = egui::vec2(8.0, 4.0);
         style.spacing.window_margin = egui::Margin::same(6);
         style.spacing.menu_margin = egui::Margin::same(4);
-        style.spacing.scroll = egui::style::ScrollStyle::thin();
+        // Thin scroll bars, kept clear of the panel borders: flush against
+        // one, a bar fought the panel's resize handle for the pointer, and
+        // the cursor flickered between the two (and the drag could scroll
+        // instead of resizing).
+        style.spacing.scroll =
+            egui::style::ScrollStyle { bar_outer_margin: SCROLL_BAR_MARGIN, ..egui::style::ScrollStyle::thin() };
         // Interface text (tab titles, file names, status bar) is chrome, not
         // content: no text cursor on hover, no accidental selection.
         style.interaction.selectable_labels = false;

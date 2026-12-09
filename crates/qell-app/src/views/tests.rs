@@ -12,7 +12,7 @@ pub const PASS: Color32 = Color32::from_rgb(0x9d, 0xb8, 0x82);
 
 pub fn show(app: &mut QellApp, ui: &mut egui::Ui) {
     let (text, dim, error, accent) = (app.palette.text, app.palette.text_dim, app.palette.error, app.palette.accent);
-    let size = app.font_size.min(13.0);
+    let size = super::px(13.0);
     let Some(run) = &app.tests.run else {
         ui.label(RichText::new("No tests have run yet.").size(size).color(dim));
         return;
