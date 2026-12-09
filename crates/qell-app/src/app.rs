@@ -3758,6 +3758,7 @@ impl eframe::App for QellApp {
 impl QellApp {
     fn frame(&mut self, ctx: &Context) {
         crate::recovery::debug_panic();
+        crate::views::set_font_size(self.font_size);
         // Closing the window (its button, ⌘Q, Quit) with unsaved changes
         // waits for an answer.
         if ctx.input(|i| i.viewport().close_requested()) && !self.quit_confirmed && self.any_unsaved() {

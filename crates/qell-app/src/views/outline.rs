@@ -90,13 +90,13 @@ pub fn show(app: &mut QellApp, ui: &mut egui::Ui) {
     let panel = egui::TopBottomPanel::bottom("outline")
         .resizable(!collapsed)
         .default_height(220.0)
-        .height_range(if collapsed { 22.0..=22.0 } else { 80.0..=(ui.available_height() - 80.0).max(80.0) })
+        .height_range(if collapsed { super::px(22.0)..=super::px(22.0) } else { 80.0..=(ui.available_height() - 80.0).max(80.0) })
         .frame(egui::Frame::new().fill(app.palette.panel_bg).inner_margin(egui::Margin { top: 4, ..Default::default() }))
         .show_separator_line(true);
     panel.show_inside(ui, |ui| {
         let arrow = if collapsed { "▸" } else { "▾" };
         let header = ui.add(
-            egui::Label::new(RichText::new(format!("{arrow} OUTLINE")).size(11.0).color(app.palette.text_dim))
+            egui::Label::new(RichText::new(format!("{arrow} OUTLINE")).size(super::px(11.0)).color(app.palette.text_dim))
                 .sense(Sense::click()),
         );
         if header.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
@@ -113,12 +113,12 @@ pub fn show(app: &mut QellApp, ui: &mut egui::Ui) {
 fn rows(app: &mut QellApp, ui: &mut egui::Ui) {
     let dim = app.palette.text_dim;
     if let Some(note) = &app.outline.note {
-        ui.label(RichText::new(note).size(11.0).italics().color(dim));
+        ui.label(RichText::new(note).size(super::px(11.0)).italics().color(dim));
         return;
     }
     if app.outline.rows.is_empty() {
         let text = if app.outline.pending.is_some() { "Reading…" } else { "Nothing defined in this file." };
-        ui.label(RichText::new(text).size(11.0).italics().color(dim));
+        ui.label(RichText::new(text).size(super::px(11.0)).italics().color(dim));
         return;
     }
     let Some(doc) = app.docs.get(app.active) else { return };

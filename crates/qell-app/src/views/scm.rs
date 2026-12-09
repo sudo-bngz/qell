@@ -121,17 +121,9 @@ impl ScmState {
     }
 }
 
-thread_local! {
-    /// The editor's font size over the default, set each frame: the view's
-    /// text and rows follow the editor's size (and its zoom).
-    static SCALE: std::cell::Cell<f32> = const { std::cell::Cell::new(1.0) };
-}
-
-const DEFAULT_FONT_SIZE: f32 = 14.0;
-
 /// A size of this view, as it would be with the default font size.
 fn px(size: f32) -> f32 {
-    size * SCALE.get()
+    super::px(size)
 }
 
 fn stage(app: &mut QellApp, repo: &Path, paths: Vec<PathBuf>) {
@@ -240,7 +232,6 @@ fn file_row(
 }
 
 pub fn show_contents(app: &mut QellApp, ui: &mut egui::Ui) {
-    SCALE.set(app.font_size / DEFAULT_FONT_SIZE);
     let dim = app.palette.text_dim;
     app.scm.typing = false;
     app.scm.poll_graphs();
