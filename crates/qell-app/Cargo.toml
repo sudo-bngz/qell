@@ -50,6 +50,11 @@ similar = "2"
 libc = "0.2"
 # Reads the clipboard for Edit → Paste in the native menu.
 arboard = { version = "3", default-features = false }
+# Sets the Dock icon when the App Icon setting changes (the same
+# versions eframe and arboard already bring in).
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSImage", "NSImageRep", "NSBitmapImageRep", "NSGraphics"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry"] }
 
 [dev-dependencies]
 tempfile = "3"
