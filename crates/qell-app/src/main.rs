@@ -8,6 +8,7 @@
 mod activity;
 mod agent;
 mod app;
+mod appicon;
 mod commands;
 mod companion;
 mod config;
@@ -47,19 +48,6 @@ fn project_root(dir: &std::path::Path) -> PathBuf {
         cur = d.parent();
     }
     start
-}
-
-/// The window and Dock icon (a bundled app uses its .icns instead).
-fn app_icon() -> egui::IconData {
-    let png = include_bytes!("../assets/icon/qell-256.png");
-    match image::load_from_memory(png) {
-        Ok(img) => {
-            let rgba = img.to_rgba8();
-            let (width, height) = rgba.dimensions();
-            egui::IconData { rgba: rgba.into_raw(), width, height }
-        }
-        Err(_) => egui::IconData::default(),
-    }
 }
 
 /// Started from the Finder or the Dock, a Mac app gets a bare `PATH`
@@ -148,7 +136,7 @@ fn main() -> eframe::Result {
             .with_app_id("qell")
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([640.0, 400.0])
-            .with_icon(app_icon()),
+            .with_icon(appicon::data(config::Config::load().app_icon)),
         ..Default::default()
     };
     eframe::run_native("Qell", options, Box::new(move |cc| Ok(Box::new(app::QellApp::new(cc, root, file)))))

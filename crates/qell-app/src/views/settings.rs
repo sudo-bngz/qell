@@ -102,6 +102,12 @@ fn defs() -> Vec<Def> {
         def("ui_scale", "Appearance", "UI Scale", "Size of the whole interface."),
         def("file_icons", "Appearance", "File Icons", "Show file-type icons in the file tree and tabs."),
         def(
+            "app_icon",
+            "Appearance",
+            "App Icon",
+            "Qell's icon in the Dock or taskbar while it runs. The app in the Finder keeps Graphite.",
+        ),
+        def(
             "inline_problems",
             "Editor",
             "Problems at Line End",
@@ -201,6 +207,7 @@ fn is_modified(key: &str, c: &Config) -> bool {
         "inlay_hints" => c.inlay_hints != d.inlay_hints,
         "ui_scale" => c.ui_scale != d.ui_scale,
         "file_icons" => c.file_icons != d.file_icons,
+        "app_icon" => c.app_icon != d.app_icon,
         "inline_problems" => c.inline_problems != d.inline_problems,
         "tree_branches" => c.tree_branches != d.tree_branches,
         "git_status" => c.git_status != d.git_status,
@@ -237,6 +244,7 @@ fn reset(key: &str, c: &mut Config) {
         "inlay_hints" => c.inlay_hints = d.inlay_hints,
         "ui_scale" => c.ui_scale = d.ui_scale,
         "file_icons" => c.file_icons = d.file_icons,
+        "app_icon" => c.app_icon = d.app_icon,
         "inline_problems" => c.inline_problems = d.inline_problems,
         "tree_branches" => c.tree_branches = d.tree_branches,
         "git_status" => c.git_status = d.git_status,
@@ -352,6 +360,13 @@ fn control(ui: &mut egui::Ui, key: &str, c: &mut Config, drafts: &mut HashMap<St
         }
         "file_icons" => {
             ui.checkbox(&mut c.file_icons, "Enabled");
+        }
+        "app_icon" => {
+            egui::ComboBox::from_id_salt("app_icon").selected_text(c.app_icon.label()).show_ui(ui, |ui| {
+                for icon in crate::config::AppIcon::ALL {
+                    ui.selectable_value(&mut c.app_icon, icon, icon.label());
+                }
+            });
         }
         "inline_problems" => {
             ui.checkbox(&mut c.inline_problems, "Enabled");
@@ -557,6 +572,7 @@ mod tests {
                 "inlay_hints" => c.inlay_hints = false,
                 "ui_scale" => c.ui_scale = 1.5,
                 "file_icons" => c.file_icons = false,
+                "app_icon" => c.app_icon = crate::config::AppIcon::Paper,
                 "inline_problems" => c.inline_problems = false,
                 "tree_branches" => c.tree_branches = false,
                 "git_status" => c.git_status = false,

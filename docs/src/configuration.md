@@ -44,6 +44,7 @@ reported and left alone.
 | `show_terminal` | `true` | Show the terminal panel on startup |
 | `restore_session` | `true` | Reopen tabs, the split and the terminals |
 | `file_icons` | `true` | File-type icons in the tree and tabs |
+| `app_icon` | `"graphite"` | Qell's icon in the Dock or taskbar: `"graphite"`, `"ember"` or `"paper"`. Changes at once; the app in the Finder keeps Graphite |
 | `shortcuts` | `6` | Folders and files pinned above the tree (0: none) |
 | `shortcuts_recent` | `false` | Order them by last opened rather than by use |
 | `tree_sort` | `"name"` | `"name"`, `"modified"` or `"used"` |

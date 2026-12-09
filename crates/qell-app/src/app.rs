@@ -2676,6 +2676,9 @@ impl QellApp {
         if new.ui_scale != old.ui_scale {
             ctx.set_zoom_factor(new.ui_scale);
         }
+        if new.app_icon != old.app_icon {
+            crate::appicon::set(ctx, new.app_icon);
+        }
         if new.show_sidebar != old.show_sidebar {
             self.show_sidebar = new.show_sidebar;
         }

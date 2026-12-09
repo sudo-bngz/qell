@@ -1,15 +1,22 @@
 # Qell's logo
 
-A `q` lit on a 5×7 LED matrix, with the last dot as a cursor.
+A `q` lit on an 8×8 LED matrix, with the last dot as a cursor, on a
+rounded tile. Three colourways:
 
-- `qell-led.svg` — the mark with the `qell` wordmark, on the dark background.
-- `qell-led-mark.svg` — the mark alone, on the dark background.
-- `qell-led-mark-transparent.svg` — the mark alone, no background.
+- `qell-icon-graphite` — dark grey, white dots. **The app icon**: the
+  macOS bundle's `.icns`, the Linux icon, the website and the docs.
+- `qell-icon-ember` — warm brown, cream dots.
+- `qell-icon-paper` — light, dark dots and a red cursor.
 
-The app icon (`crates/qell-app/assets/icon/qell.svg`) is the transparent
-mark on a rounded tile, on Apple's icon grid; its PNGs are rendered from it:
+Each comes as an `.svg` and a macOS `.icns`. In Qell, Settings → Appearance
+→ App Icon (`app_icon = "graphite" | "ember" | "paper"`) picks the one shown
+in the Dock or taskbar while Qell runs.
+
+The PNGs Qell embeds are rendered from the SVGs:
 
 ```sh
-rsvg-convert -w 1024 -h 1024 crates/qell-app/assets/icon/qell.svg -o crates/qell-app/assets/icon/qell-1024.png
-rsvg-convert -w 256 -h 256 crates/qell-app/assets/icon/qell.svg -o crates/qell-app/assets/icon/qell-256.png
+for v in graphite ember paper; do
+  rsvg-convert -w 512 -h 512 assets/logo/qell-icon-$v.svg -o crates/qell-app/assets/icon/$v.png
+done
+rsvg-convert -w 256 -h 256 assets/logo/qell-icon-graphite.svg -o site/assets/icon-256.png
 ```

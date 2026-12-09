@@ -11,6 +11,31 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+/// Qell's icon in the Dock or taskbar (and the window's, where it has one).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AppIcon {
+    /// Dark grey, white dots: the icon of the app itself.
+    #[default]
+    Graphite,
+    /// Warm brown, cream dots.
+    Ember,
+    /// Light, dark dots and a red cursor.
+    Paper,
+}
+
+impl AppIcon {
+    pub const ALL: [AppIcon; 3] = [AppIcon::Graphite, AppIcon::Ember, AppIcon::Paper];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            AppIcon::Graphite => "Graphite",
+            AppIcon::Ember => "Ember",
+            AppIcon::Paper => "Paper",
+        }
+    }
+}
+
 /// The order of the file tree, folders always before files.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -59,6 +84,8 @@ pub struct Config {
     pub ui_scale: f32,
     /// Show file-type icons in the file tree and tabs.
     pub file_icons: bool,
+    /// Qell's icon in the Dock or taskbar: graphite, ember or paper.
+    pub app_icon: AppIcon,
     /// Colour the file tree and tabs by git status.
     pub git_status: bool,
     /// Folder levels searched for git repositories below the workspace
@@ -201,6 +228,7 @@ impl Default for Config {
             inlay_hints: true,
             ui_scale: 1.0,
             file_icons: true,
+            app_icon: AppIcon::Graphite,
             git_status: true,
             git_scan_depth: 3,
             restore_session: true,

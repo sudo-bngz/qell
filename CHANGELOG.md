@@ -3,6 +3,16 @@
 All notable changes to Qell. Versions follow [Semantic Versioning](https://semver.org);
 0.x releases are previews, and things may still change between them.
 
+## [Unreleased]
+
+### Changed
+
+- **A new icon**: the `q` on an 8×8 LED matrix, on a rounded tile, in
+  three colourways — Graphite (the app's), Ember and Paper. Settings →
+  Appearance → **App Icon** (`app_icon`) picks the one in the Dock or
+  taskbar, and switches it at once. The website, the docs and the README
+  use it too.
+
 ## [0.2.3] — 2026-12-09
 
 ### Added

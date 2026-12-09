@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/logo/qell-led.svg" alt="Qell" width="200"></p>
+<p align="center"><img src="assets/logo/qell-icon-graphite.svg" alt="Qell" width="160"></p>
 
 <p align="center"><b>A quiet, native code editor.</b><br>
 <a href="https://sudo-bngz.github.io/qell/">Website</a> ·
