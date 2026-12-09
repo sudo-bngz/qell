@@ -22,7 +22,7 @@ cask "qell" do
   desc "Quiet, native code editor that looks like a terminal"
   homepage "https://sudo-bngz.github.io/qell/"
 
-  depends_on macos: ">= :big_sur"
+  depends_on macos: :big_sur
 
   app "Qell.app"
   # `qell ~/src/project` from a terminal.
