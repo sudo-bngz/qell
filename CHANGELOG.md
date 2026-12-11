@@ -28,6 +28,14 @@ All notable changes to Qell. Versions follow [Semantic Versioning](https://semve
   taskbar, and switches it at once. The website, the docs and the README
   use it too.
 
+### Fixed
+
+- **Files changed from the terminal took up to a minute or two to show in
+  the tree** (moved, renamed, new, modified), in a folder of many
+  repositories: git's status went round them a few at a time. A command
+  that ends in Qell's terminal now refreshes its repository's status, the
+  tree and the search index at once.
+
 ## [0.2.3] — 2026-12-09
 
 ### Added

@@ -457,6 +457,10 @@ pub struct QellApp {
     pub git: GitWatcher,
     pub git_status: Option<WorkspaceStatus>,
     was_focused: bool,
+    /// How much of the terminals' command record has been seen, and when
+    /// it was last looked at: a command that ends refreshes git and the tree.
+    term_commands_seen: Option<u64>,
+    term_commands_at: Option<std::time::Instant>,
     /// The Settings window.
     pub settings: views::settings::SettingsState,
     pub sidebar_view: SidebarView,
@@ -780,6 +784,8 @@ impl QellApp {
             git,
             git_status: None,
             was_focused: true,
+            term_commands_seen: None,
+            term_commands_at: None,
         };
         let restored = if app.config.restore_session { app.restore_session() } else { 0 };
         match file {
@@ -1068,6 +1074,40 @@ impl QellApp {
             egui::Id::new(name)
         } else {
             egui::Id::new(name).with(("window", self.window))
+        }
+    }
+
+    /// A command ended in one of Qell's terminals (`mv`, `git checkout`,
+    /// a generator…): the files it touched may have moved or changed, so
+    /// the repository it ran in is asked about at once, and the tree read
+    /// again, instead of waiting for git's next turn (up to a minute in a
+    /// folder of many repositories). Read from the record the shell hook
+    /// keeps (the daily log's shell integration); only its size is looked
+    /// at, once a second, on frames drawn anyway.
+    fn poll_terminal_commands(&mut self) {
+        if !(self.config.journal.enabled && self.config.journal.shell_integration) {
+            self.term_commands_seen = None;
+            return;
+        }
+        let now = std::time::Instant::now();
+        if self.term_commands_at.is_some_and(|t| now.duration_since(t) < std::time::Duration::from_secs(1)) {
+            return;
+        }
+        self.term_commands_at = Some(now);
+        let (new, len) = crate::companion::new_commands(&crate::activity::commands_path(), self.term_commands_seen);
+        self.term_commands_seen = Some(len);
+        // Only commands run in this window's folders (every window reads
+        // the record, whichever terminal the command was typed in).
+        let mut touched = false;
+        for c in new.iter().filter(|c| !crate::journal::trivial(&c.line)) {
+            if let Some(rel) = self.roots.rel(&c.dir) {
+                touched = true;
+                self.git.refresh_path(rel);
+            }
+        }
+        if touched {
+            self.tree_cache.clear();
+            self.indexer.refresh();
         }
     }
 
@@ -3942,6 +3982,7 @@ impl QellApp {
         self.poll_tests(ctx);
         self.poll_journal();
         self.poll_agents();
+        self.poll_terminal_commands();
         self.poll_companion(ctx);
         self.check_memory();
         if let Some(report) = self.pending_report.take() {
