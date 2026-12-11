@@ -20,7 +20,8 @@ command is also in the palette (`Ctrl/⌘+Shift+P`), with its shortcut.
 | Kubernetes cluster | `Ctrl+Shift+K` |
 | AWS | `Ctrl+Shift+A` |
 | Zoom in / out / reset | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` |
-| Quit | `Ctrl+Q` |
+| New window / close window | `Ctrl+Shift+N` / `Ctrl+Shift+W` |
+| Quit (every window) | `Ctrl+Q` |
 
 ## Files and tabs
 

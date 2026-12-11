@@ -87,7 +87,7 @@ pub fn update(app: &mut QellApp, ctx: &egui::Context) {
 /// The section, at the bottom of the Explorer.
 pub fn show(app: &mut QellApp, ui: &mut egui::Ui) {
     let collapsed = app.outline.collapsed;
-    let panel = egui::TopBottomPanel::bottom("outline")
+    let panel = egui::TopBottomPanel::bottom(app.wid("outline"))
         .resizable(!collapsed)
         .default_height(220.0)
         .height_range(if collapsed { super::px(22.0)..=super::px(22.0) } else { 80.0..=(ui.available_height() - 80.0).max(80.0) })

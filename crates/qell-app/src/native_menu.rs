@@ -141,6 +141,7 @@ pub fn layout() -> Vec<(&'static str, Vec<Entry>)> {
             "File",
             vec![
                 Cmd(C::NewFile, None),
+                Cmd(C::NewWindow, Some("New Window…")),
                 Cmd(C::OpenFile, Some("Open…")),
                 Cmd(C::OpenFolder, Some("Open Folder…")),
                 Cmd(C::OpenRecent, Some("Open Recent…")),
@@ -150,6 +151,7 @@ pub fn layout() -> Vec<(&'static str, Vec<Entry>)> {
                 Cmd(C::SaveAs, Some("Save As…")),
                 Separator,
                 Cmd(C::CloseTab, Some("Close Tab")),
+                Cmd(C::CloseWindow, Some("Close Window")),
             ],
         ),
         (

@@ -3,7 +3,7 @@
 All notable changes to Qell. Versions follow [Semantic Versioning](https://semver.org);
 0.x releases are previews, and things may still change between them.
 
-## [Unreleased]
+## [0.3.0] — 2026-12-09
 
 ### Added
 
@@ -13,6 +13,12 @@ All notable changes to Qell. Versions follow [Semantic Versioning](https://semve
   Search, Go to File, go to definition and Source Control cover every
   folder; language servers start inside the folder a file is in. The
   folders come back with the first one, like its tabs.
+- **Several windows**: *File → New Window…* (`Ctrl/⌘+Shift+N`) opens a
+  folder in a window of its own, in the same app (one Dock icon, one menu
+  bar). Each window keeps its folders, tabs, terminals and servers;
+  settings apply to all. *Close Window* (`Ctrl/⌘+Shift+W`) closes one,
+  Quit closes them all, each asking about its unsaved files, and the
+  windows come back at the next launch.
 
 ### Changed
 
@@ -21,6 +27,14 @@ All notable changes to Qell. Versions follow [Semantic Versioning](https://semve
   Appearance → **App Icon** (`app_icon`) picks the one in the Dock or
   taskbar, and switches it at once. The website, the docs and the README
   use it too.
+
+### Fixed
+
+- **Files changed from the terminal took up to a minute or two to show in
+  the tree** (moved, renamed, new, modified), in a folder of many
+  repositories: git's status went round them a few at a time. A command
+  that ends in Qell's terminal now refreshes its repository's status, the
+  tree and the search index at once.
 
 ## [0.2.3] — 2026-12-09
 

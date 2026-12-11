@@ -457,6 +457,10 @@ pub struct QellApp {
     pub git: GitWatcher,
     pub git_status: Option<WorkspaceStatus>,
     was_focused: bool,
+    /// How much of the terminals' command record has been seen, and when
+    /// it was last looked at: a command that ends refreshes git and the tree.
+    term_commands_seen: Option<u64>,
+    term_commands_at: Option<std::time::Instant>,
     /// The Settings window.
     pub settings: views::settings::SettingsState,
     pub sidebar_view: SidebarView,
@@ -512,11 +516,13 @@ pub struct QellApp {
     /// Find and replace in the open file.
     pub find: views::find::FindState,
     /// The tabs of each workspace, reopened on the next start.
-    pub(crate) session: crate::session::Store,
+    /// Shared by every window: one file, written by all.
+    pub(crate) session: std::rc::Rc<std::cell::RefCell<crate::session::Store>>,
     /// Paths and active tab the session was last written for.
     session_key: SessionKey,
     /// Files opened in each workspace, for the file tree's shortcuts.
-    pub recent: crate::recent::Recent,
+    /// Shared by every window, like the session.
+    pub recent: std::rc::Rc<std::cell::RefCell<crate::recent::Recent>>,
     /// Expand the tree down to this path and scroll to it.
     pub reveal: Option<PathBuf>,
     /// Vim mode state, and what its commands asked the app to do.
@@ -572,8 +578,16 @@ pub struct QellApp {
     pub snippet: Option<SnippetSession>,
     /// For waking the UI from background threads.
     pub egui_ctx: Context,
+    /// This window's number (0: the first), salting its egui ids so two
+    /// windows never share a panel's width or a list's scroll.
+    pub window: u64,
+    /// What this window asks of the others (a new window, quitting).
+    pub window_requests: Vec<crate::windows::Request>,
+    /// Native menu actions for this window (the menu belongs to the app).
+    pub menu_inbox: Vec<crate::native_menu::Action>,
+    /// The app has the native menu bar (macOS): no menu bar in the window.
+    pub native_menu: bool,
     /// The native menu bar, once installed (macOS only).
-    pub native_menu: Option<crate::native_menu::NativeMenu>,
     pub scm: views::scm::ScmState,
     /// The config as last applied to the running editor; `config` is what
     /// the Settings window edits.
@@ -582,10 +596,29 @@ pub struct QellApp {
     config_dirty_since: Option<Instant>,
 }
 
+/// What the windows of one Qell share.
+#[derive(Clone)]
+pub struct Shared {
+    pub session: std::rc::Rc<std::cell::RefCell<crate::session::Store>>,
+    pub recent: std::rc::Rc<std::cell::RefCell<crate::recent::Recent>>,
+}
+
+impl Shared {
+    pub fn load() -> Self {
+        Self {
+            session: std::rc::Rc::new(std::cell::RefCell::new(crate::session::Store::load())),
+            recent: std::rc::Rc::new(std::cell::RefCell::new(crate::recent::Recent::load())),
+        }
+    }
+}
+
 impl QellApp {
-    pub fn new(cc: &eframe::CreationContext<'_>, root: PathBuf, file: Option<PathBuf>) -> Self {
+    /// The window of `root` (with `file` open). Window 0 is the first: it
+    /// sets up what the whole app shares (style, fonts, housekeeping).
+    pub fn new(ctx: &Context, shared: &Shared, window: u64, root: PathBuf, file: Option<PathBuf>) -> Self {
+        let first = window == 0;
         let config = Config::load();
-        if config.journal.enabled {
+        if first && config.journal.enabled {
             // The activity record keeps `keep_days` days.
             let keep = config.journal.keep_days.max(1);
             std::thread::spawn(move || {
@@ -593,17 +626,19 @@ impl QellApp {
                 crate::activity::prune(keep);
             });
         }
-        if config.history.enabled {
+        if first && config.history.enabled {
             let history = config.history.clone();
             std::thread::spawn(move || crate::history::prune(&history));
         }
         let palette = Palette::dark();
-        palette.apply(&cc.egui_ctx);
-        crate::icons::install(&cc.egui_ctx);
-        cc.egui_ctx.set_zoom_factor(config.ui_scale);
-        // Zoom is Qell's own command; egui's built-in one would act on
-        // the same keys a second time.
-        cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
+        if first {
+            palette.apply(ctx);
+            crate::icons::install(ctx);
+            ctx.set_zoom_factor(config.ui_scale);
+            // Zoom is Qell's own command; egui's built-in one would act on
+            // the same keys a second time.
+            ctx.options_mut(|o| o.zoom_with_keyboard = false);
+        }
 
         // No plugins installed: don't start the WebAssembly runtime at all.
         let mut plugins = if !PluginHost::has_plugins(&config::plugins_dir()) {
@@ -629,18 +664,18 @@ impl QellApp {
             .unwrap_or_default();
 
         // The folders added to this one last time come back with it.
-        let session = crate::session::Store::load();
+        let session = shared.session.clone();
         let roots = if config.restore_session {
-            workspace_roots(&root, session.take(&root).folders)
+            workspace_roots(&root, session.borrow().take(&root).folders)
         } else {
             Roots::single(root.clone())
         };
-        let mut lsp = new_lsp(&cc.egui_ctx, &root, &config);
+        let mut lsp = new_lsp(ctx, &root, &config);
         lsp.set_folders(roots.extra().to_vec());
 
         let git = GitWatcher::new(roots.clone(), config.git_scan());
         let wake: qell_index::Waker = {
-            let ctx = cc.egui_ctx.clone();
+            let ctx = ctx.clone();
             std::sync::Arc::new(move || ctx.request_repaint())
         };
         let indexer = qell_index::Indexer::new(roots.clone(), config.ignore.clone(), Some(wake.clone()));
@@ -648,7 +683,7 @@ impl QellApp {
         let (git_base_tx, git_base_rx) = std::sync::mpsc::channel();
         let (blame_tx, blame_rx) = std::sync::mpsc::channel();
         let memory = {
-            let ctx = cc.egui_ctx.clone();
+            let ctx = ctx.clone();
             crate::memory::Guard::start(move || ctx.request_repaint())
         };
         let mut app = Self {
@@ -688,7 +723,11 @@ impl QellApp {
             session,
             roots,
             session_key: (Vec::new(), 0, None),
-            recent: crate::recent::Recent::load(),
+            recent: shared.recent.clone(),
+            window,
+            window_requests: Vec::new(),
+            menu_inbox: Vec::new(),
+            native_menu: false,
             reveal: None,
             vim: crate::vim::Vim::new(),
             pending_vim: Vec::new(),
@@ -715,8 +754,7 @@ impl QellApp {
             nav_back: Vec::new(),
             nav_forward: Vec::new(),
             snippet: None,
-            egui_ctx: cc.egui_ctx.clone(),
-            native_menu: None,
+            egui_ctx: ctx.clone(),
             scm: Default::default(),
             show_sidebar: config.show_sidebar,
             show_terminal: config.show_terminal,
@@ -746,6 +784,8 @@ impl QellApp {
             git,
             git_status: None,
             was_focused: true,
+            term_commands_seen: None,
+            term_commands_at: None,
         };
         let restored = if app.config.restore_session { app.restore_session() } else { 0 };
         match file {
@@ -822,13 +862,13 @@ impl QellApp {
         ws.active_shell = active_shell;
         ws.panel = self.show_terminal && !ws.shells.is_empty();
         let root = self.root.clone();
-        self.session.save(&root, ws);
+        self.session.borrow_mut().save(&root, ws);
     }
 
     /// Reopen the tabs of this workspace, and its shells in their folders.
     /// Returns how many tabs opened.
     fn restore_session(&mut self) -> usize {
-        let ws = self.session.take(&self.root);
+        let ws = self.session.borrow().take(&self.root);
         if self.terminals.is_empty() {
             for shell in &ws.shells {
                 self.new_terminal_in(shell.cwd.clone());
@@ -916,7 +956,7 @@ impl QellApp {
         let path = std::fs::canonicalize(&path).unwrap_or(path);
         // Counted in the folder it belongs to (the shortcuts are the first's).
         let folder = self.roots.folder_of(&path).map_or_else(|| self.root.clone(), |i| self.roots.folders()[i].clone());
-        self.recent.record(&folder, &path);
+        self.recent.borrow_mut().record(&folder, &path);
         if let Some(i) = self.docs.iter().position(|d| d.buffer.path() == Some(path.as_path())) {
             self.active = i;
             self.show_editor_area();
@@ -981,7 +1021,7 @@ impl QellApp {
         self.lsp.shutdown_all();
         // The folders that were with it last time come back with it.
         let roots = if self.config.restore_session {
-            workspace_roots(&path, self.session.take(&path).folders)
+            workspace_roots(&path, self.session.borrow().take(&path).folders)
         } else {
             Roots::single(path.clone())
         };
@@ -1026,6 +1066,51 @@ impl QellApp {
         }
     }
 
+    /// An egui id of this window: the same name in another window is
+    /// another id, so windows never share a panel's width, a list's
+    /// scroll or a text box.
+    pub fn wid(&self, name: &str) -> egui::Id {
+        if self.window == 0 {
+            egui::Id::new(name)
+        } else {
+            egui::Id::new(name).with(("window", self.window))
+        }
+    }
+
+    /// A command ended in one of Qell's terminals (`mv`, `git checkout`,
+    /// a generator…): the files it touched may have moved or changed, so
+    /// the repository it ran in is asked about at once, and the tree read
+    /// again, instead of waiting for git's next turn (up to a minute in a
+    /// folder of many repositories). Read from the record the shell hook
+    /// keeps (the daily log's shell integration); only its size is looked
+    /// at, once a second, on frames drawn anyway.
+    fn poll_terminal_commands(&mut self) {
+        if !(self.config.journal.enabled && self.config.journal.shell_integration) {
+            self.term_commands_seen = None;
+            return;
+        }
+        let now = std::time::Instant::now();
+        if self.term_commands_at.is_some_and(|t| now.duration_since(t) < std::time::Duration::from_secs(1)) {
+            return;
+        }
+        self.term_commands_at = Some(now);
+        let (new, len) = crate::companion::new_commands(&crate::activity::commands_path(), self.term_commands_seen);
+        self.term_commands_seen = Some(len);
+        // Only commands run in this window's folders (every window reads
+        // the record, whichever terminal the command was typed in).
+        let mut touched = false;
+        for c in new.iter().filter(|c| !crate::journal::trivial(&c.line)) {
+            if let Some(rel) = self.roots.rel(&c.dir) {
+                touched = true;
+                self.git.refresh_path(rel);
+            }
+        }
+        if touched {
+            self.tree_cache.clear();
+            self.indexer.refresh();
+        }
+    }
+
     /// Show another folder in this window, beside the ones there.
     pub fn add_folder(&mut self, path: PathBuf) {
         let path = std::fs::canonicalize(&path).unwrap_or(path);
@@ -1065,7 +1150,7 @@ impl QellApp {
 
     /// List the folders opened before, to open one.
     pub fn pick_recent_folder(&mut self) {
-        let recent: Vec<PathBuf> = self.session.recent().into_iter().filter(|p| *p != self.root).collect();
+        let recent: Vec<PathBuf> = self.session.borrow().recent().into_iter().filter(|p| *p != self.root).collect();
         if recent.is_empty() {
             return self.notify("No other folder opened yet: File: Open Folder… picks one.");
         }
@@ -1272,6 +1357,10 @@ impl QellApp {
     pub fn answer_close(&mut self, answer: CloseAnswer, ctx: &Context) {
         let Some(ask) = self.ask_close.take() else { return };
         if answer == CloseAnswer::Cancel {
+            // Not closing after all: neither are the other windows.
+            if ask == CloseAsk::Quit {
+                self.window_requests.push(crate::windows::Request::KeepOpen);
+            }
             return;
         }
         if answer == CloseAnswer::Save {
@@ -1301,6 +1390,7 @@ impl QellApp {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 } else {
                     self.notify("Not closed: a file is still unsaved.");
+                    self.window_requests.push(crate::windows::Request::KeepOpen);
                 }
             }
         }
@@ -1369,15 +1459,7 @@ impl QellApp {
     /// Install the native menu on the first frame (the application must be
     /// running for AppKit to take it), then turn chosen items into actions.
     fn handle_native_menu(&mut self, ctx: &Context) {
-        #[cfg(target_os = "macos")]
-        if self.native_menu.is_none() {
-            match crate::native_menu::NativeMenu::install(ctx) {
-                Ok(m) => self.native_menu = Some(m),
-                Err(e) => log::error!("native menu unavailable: {e}"),
-            }
-        }
-        let Some(menu) = &self.native_menu else { return };
-        for action in menu.poll() {
+        for action in std::mem::take(&mut self.menu_inbox) {
             match action {
                 crate::native_menu::Action::Command(cmd) => self.pending_commands.push(cmd),
                 crate::native_menu::Action::Edit(e) => {
@@ -2180,6 +2262,11 @@ impl QellApp {
         self.vim.set_message(text, true);
     }
 
+    /// The window may close: nothing unsaved, or you chose.
+    pub fn may_close(&self) -> bool {
+        self.quit_confirmed || !self.any_unsaved()
+    }
+
     fn any_unsaved(&self) -> bool {
         self.docs.iter().any(|d| d.buffer.is_dirty() && !d.read_only)
     }
@@ -2971,6 +3058,12 @@ impl QellApp {
                 }
             }
             Command::OpenRecent => self.pick_recent_folder(),
+            Command::NewWindow => {
+                if let Some(p) = rfd::FileDialog::new().set_directory(&self.root).pick_folder() {
+                    self.window_requests.push(crate::windows::Request::Open(p));
+                }
+            }
+            Command::CloseWindow => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
             Command::AddFolder => {
                 if let Some(p) = rfd::FileDialog::new().set_directory(&self.root).pick_folder() {
                     self.add_folder(p);
@@ -3231,7 +3324,7 @@ impl QellApp {
                 self.settings.open = false;
                 self.open_file(config::config_path());
             }
-            Command::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            Command::Quit => self.window_requests.push(crate::windows::Request::Quit),
         }
     }
 
@@ -3804,8 +3897,9 @@ impl QellApp {
     }
 }
 
-impl eframe::App for QellApp {
-    fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
+impl QellApp {
+    /// Draw this window's frame, in its viewport.
+    pub fn update(&mut self, ctx: &Context) {
         // A panic while drawing drops the frame, not the window (the crash
         // report is written all the same); one that keeps coming stops
         // Qell, the unsaved tabs copied first.
@@ -3821,10 +3915,6 @@ impl eframe::App for QellApp {
             self.notify_error(format!("Something went wrong — Qell carries on, unsaved files are backed up. Report: {name}"));
             ctx.request_repaint();
         }
-    }
-
-    fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {
-        self.exit(gl);
     }
 }
 
@@ -3868,7 +3958,7 @@ impl QellApp {
         views::settings::show(self, ctx);
         views::sidebar::show_confirm_delete(self, ctx);
         views::editor::show_ask_close(self, ctx);
-        self.recent.save_if_dirty();
+        self.recent.borrow_mut().save_if_dirty();
 
         for action in std::mem::take(&mut self.pending_vim) {
             self.run_vim_action(action, ctx);
@@ -3892,6 +3982,7 @@ impl QellApp {
         self.poll_tests(ctx);
         self.poll_journal();
         self.poll_agents();
+        self.poll_terminal_commands();
         self.poll_companion(ctx);
         self.check_memory();
         if let Some(report) = self.pending_report.take() {
@@ -3912,7 +4003,8 @@ impl QellApp {
         self.backup_unsaved(false);
     }
 
-    fn exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+    /// The window closes (or Qell quits): save what is to be kept.
+    pub fn exit(&mut self) {
         // A normal quit: you saved or chose to discard.
         self.drop_backups();
         if self.config_dirty_since.is_some() {

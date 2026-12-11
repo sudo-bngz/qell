@@ -10,7 +10,7 @@ use crate::commands::Command;
 pub fn show(app: &mut QellApp, ctx: &Context) {
     let bg = app.palette.panel_bg;
     let border = app.palette.border;
-    egui::TopBottomPanel::bottom("terminal_panel")
+    egui::TopBottomPanel::bottom(app.wid("terminal_panel"))
         .resizable(true)
         .default_height(240.0)
         .height_range(80.0..=1200.0)

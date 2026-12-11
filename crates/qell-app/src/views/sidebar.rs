@@ -240,7 +240,7 @@ fn show_dir(app: &mut QellApp, ui: &mut egui::Ui, dir: &Path) {
         let index = index.as_ref()?;
         e.is_dir.then(|| index.newest_in(&roots.rel(&e.path)?)).flatten()
     };
-    let used = if sort == TreeSort::Used { app.recent.usage(&root) } else { HashMap::new() };
+    let used = if sort == TreeSort::Used { app.recent.borrow_mut().usage(&root) } else { HashMap::new() };
     order(&mut entries, sort, &newest, &used);
     // The age of each row, when sorted by it.
     let now = SystemTime::now();
@@ -404,7 +404,7 @@ fn show_shortcuts(app: &mut QellApp, ui: &mut egui::Ui) {
         return;
     }
     let order = if app.config.shortcuts_recent { Order::Recent } else { Order::MostUsed };
-    let shortcuts = app.recent.shortcuts(&app.root.clone(), order, limit);
+    let shortcuts = app.recent.borrow_mut().shortcuts(&app.root.clone(), order, limit);
     let (dim, text) = (app.palette.text_dim, app.palette.text);
     let show_icons = app.config.file_icons;
 
@@ -459,9 +459,9 @@ fn show_shortcuts(app: &mut QellApp, ui: &mut egui::Ui) {
             app.reveal = Some(e.path.clone());
         }
         resp.context_menu(|ui| {
-            let pinned = app.recent.is_pinned(&root, &e.path);
+            let pinned = app.recent.borrow_mut().is_pinned(&root, &e.path);
             if ui.button(if pinned { "Unpin" } else { "Pin to top" }).clicked() {
-                app.recent.toggle_pin(&root, &e.path);
+                app.recent.borrow_mut().toggle_pin(&root, &e.path);
                 ui.close();
             }
             if ui.button("Reveal in File Tree").clicked() {
@@ -470,11 +470,11 @@ fn show_shortcuts(app: &mut QellApp, ui: &mut egui::Ui) {
             }
             ui.separator();
             if ui.button("Remove from list").clicked() {
-                app.recent.forget(&root, &e.path);
+                app.recent.borrow_mut().forget(&root, &e.path);
                 ui.close();
             }
             if ui.button("Clear the list").clicked() {
-                app.recent.clear(&root);
+                app.recent.borrow_mut().clear(&root);
                 ui.close();
             }
             ui.separator();
@@ -671,7 +671,7 @@ pub fn show_confirm_delete(app: &mut QellApp, ctx: &Context) {
     let bin = if cfg!(windows) { "Recycle Bin" } else { "Trash" };
     let what = if path.is_dir() { "folder" } else { "file" };
     let mut choice = None;
-    let modal = egui::Modal::new(egui::Id::new("confirm_delete")).show(ctx, |ui| {
+    let modal = egui::Modal::new(app.wid("confirm_delete")).show(ctx, |ui| {
         ui.set_width(340.0);
         ui.label(RichText::new(format!("Move the {what} '{name}' to the {bin}?")).strong());
         ui.add_space(4.0);
@@ -701,7 +701,7 @@ pub fn show_confirm_delete(app: &mut QellApp, ctx: &Context) {
 
 pub fn show(app: &mut QellApp, ctx: &Context) {
     let bg = app.palette.panel_bg;
-    egui::SidePanel::left("sidebar")
+    egui::SidePanel::left(app.wid("sidebar"))
         .default_width(240.0)
         .width_range(160.0..=600.0)
         .frame(egui::Frame::new().fill(bg).inner_margin(egui::Margin::symmetric(4, 6)))
@@ -849,7 +849,7 @@ fn show_root(app: &mut QellApp, ui: &mut egui::Ui, i: usize, folder: &Path) {
 /// The thin bar on the far left: Explorer and Source Control, VS Code style.
 pub fn show_activity_bar(app: &mut QellApp, ctx: &Context) {
     let changes = app.git_status.as_ref().filter(|_| app.config.git_status).map_or(0, |ws| ws.changed_files());
-    egui::SidePanel::left("activity_bar")
+    egui::SidePanel::left(app.wid("activity_bar"))
         .exact_width(44.0)
         .resizable(false)
         .frame(egui::Frame::new().fill(app.palette.chrome_bg).inner_margin(egui::Margin::symmetric(0, 6)))

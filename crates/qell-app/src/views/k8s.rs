@@ -649,10 +649,9 @@ fn delete_dialog(
     let background = app.palette.editor_bg;
     let (mut chosen, mut run, mut cancel) = (None, false, false);
 
-    egui::Area::new(egui::Id::new("qell-k8s-delete"))
-        .order(egui::Order::Foreground)
-        .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
-        .show(ctx, |ui| {
+    egui::Area::new(app.wid("qell-k8s-delete")).order(egui::Order::Foreground).anchor(Align2::CENTER_CENTER, Vec2::ZERO).show(
+        ctx,
+        |ui| {
             let frame = egui::Frame::new()
                 .fill(background)
                 .stroke(egui::Stroke::new(1.0_f32, accent))
@@ -702,7 +701,8 @@ fn delete_dialog(
                     ui.label(egui::RichText::new(hint).font(font.clone()).color(dim.gamma_multiply(0.8)));
                 });
             });
-        });
+        },
+    );
 
     // The title sits on the frame's top border, as k9s draws it.
     if let Some(rect) = ctx.memory(|m| m.area_rect(egui::Id::new("qell-k8s-delete"))) {

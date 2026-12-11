@@ -32,6 +32,22 @@ or **Open Recent…**, and they come back with its tabs (with **Restore
 Session** on, the default). A folder inside another one of the window can't
 be added — it is already there.
 
+## Several windows
+
+**File → New Window…** (`Ctrl/⌘+Shift+N`) opens a folder in a window of its
+own, in the same Qell: one Dock icon, one menu bar (its actions go to the
+window in front). Each window has its folders, tabs, terminals, language
+servers and agents; settings changed in one apply to all. Asking for a
+folder already open in a window brings that window forward.
+
+**Close Window** (`Ctrl/⌘+Shift+W`) closes the one in front, asking about
+its unsaved files first; closing the first window while others are open
+keeps Qell running. **Quit** closes them all, each window asking about its
+own unsaved files — answer Cancel in one and Qell stays open.
+
+Opened again from the Dock (or `qell` alone), Qell brings back every window
+that was open, each with its folders and tabs.
+
 ## The file tree
 
 The Explorer (`Ctrl/⌘+Shift+E`) shows the folder you opened, with an icon
