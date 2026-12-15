@@ -23,6 +23,11 @@ All notable changes to Qell. Versions follow [Semantic Versioning](https://semve
 
 ### Fixed
 
+- **The bottom panel shrank when you opened Problems** (or Tests) with
+  little or nothing in it, and stayed small for the terminal after: it now
+  keeps the height you gave it.
+- **Files and folders sat on rows of different heights in the file tree**
+  (and in *Most used*): every row is now the same height.
 - **Saving did nothing for a file Qell had no formatter for** — a Python
   file, an `.ini`, a file of an unknown type — with *Format on Save* on
   (the default): the save waited for a formatting that never came. Such a

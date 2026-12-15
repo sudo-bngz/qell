@@ -17,6 +17,10 @@ pub fn show(app: &mut QellApp, ctx: &Context) {
         .frame(egui::Frame::new().fill(bg).stroke(Stroke::new(1.0_f32, border)).inner_margin(egui::Margin::symmetric(6, 4)))
         .show(ctx, |ui| {
             super::scale_text(ui);
+            // The panel keeps the height you gave it whatever its tab holds:
+            // an egui panel takes its content's height, so a short list of
+            // problems (or none) shrank it, and the terminal with it.
+            ui.set_min_height(ui.available_height());
             // A click anywhere in the panel (padding included) focuses the
             // shell, not only on the character grid. Registered first so
             // the tabs and buttons on top keep their own clicks. Covers the
