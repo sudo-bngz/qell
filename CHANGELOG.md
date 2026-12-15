@@ -3,6 +3,17 @@
 All notable changes to Qell. Versions follow [Semantic Versioning](https://semver.org);
 0.x releases are previews, and things may still change between them.
 
+## [Unreleased]
+
+### Removed
+
+- **Problem messages written at the end of their line**: while typing,
+  the code is often incomplete for a moment, and a message appearing and
+  changing beside it was more distracting than helpful. The squiggle
+  stays, its message shows on hover and in Problems. The
+  `inline_problems` setting is gone (an old value in `config.toml` is
+  ignored).
+
 ## [0.3.0] — 2026-12-15
 
 ### Added

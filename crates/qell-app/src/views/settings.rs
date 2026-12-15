@@ -108,12 +108,6 @@ fn defs() -> Vec<Def> {
             "Qell's icon in the Dock or taskbar while it runs. The app in the Finder keeps Graphite.",
         ),
         def(
-            "inline_problems",
-            "Editor",
-            "Problems at Line End",
-            "Write an error's or warning's message after the end of its line.",
-        ),
-        def(
             "tree_branches",
             "Appearance",
             "Branches in File Tree",
@@ -208,7 +202,6 @@ fn is_modified(key: &str, c: &Config) -> bool {
         "ui_scale" => c.ui_scale != d.ui_scale,
         "file_icons" => c.file_icons != d.file_icons,
         "app_icon" => c.app_icon != d.app_icon,
-        "inline_problems" => c.inline_problems != d.inline_problems,
         "tree_branches" => c.tree_branches != d.tree_branches,
         "git_status" => c.git_status != d.git_status,
         "git_scan_depth" => c.git_scan_depth != d.git_scan_depth,
@@ -245,7 +238,6 @@ fn reset(key: &str, c: &mut Config) {
         "ui_scale" => c.ui_scale = d.ui_scale,
         "file_icons" => c.file_icons = d.file_icons,
         "app_icon" => c.app_icon = d.app_icon,
-        "inline_problems" => c.inline_problems = d.inline_problems,
         "tree_branches" => c.tree_branches = d.tree_branches,
         "git_status" => c.git_status = d.git_status,
         "git_scan_depth" => c.git_scan_depth = d.git_scan_depth,
@@ -367,9 +359,6 @@ fn control(ui: &mut egui::Ui, key: &str, c: &mut Config, drafts: &mut HashMap<St
                     ui.selectable_value(&mut c.app_icon, icon, icon.label());
                 }
             });
-        }
-        "inline_problems" => {
-            ui.checkbox(&mut c.inline_problems, "Enabled");
         }
         "tree_branches" => {
             ui.checkbox(&mut c.tree_branches, "Enabled");
@@ -573,7 +562,6 @@ mod tests {
                 "ui_scale" => c.ui_scale = 1.5,
                 "file_icons" => c.file_icons = false,
                 "app_icon" => c.app_icon = crate::config::AppIcon::Paper,
-                "inline_problems" => c.inline_problems = false,
                 "tree_branches" => c.tree_branches = false,
                 "git_status" => c.git_status = false,
                 "git_scan_depth" => c.git_scan_depth = 1,
