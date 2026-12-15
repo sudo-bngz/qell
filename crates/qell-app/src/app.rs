@@ -2475,7 +2475,10 @@ impl QellApp {
             return;
         }
         let Some(lang) = doc.buffer.language().map(str::to_string) else {
-            if !then_save {
+            if then_save {
+                // Nothing to format it with: it is saved as it is.
+                self.write_active();
+            } else {
                 self.notify("Qell doesn't know this file's language, so it can't format it.");
             }
             return;
@@ -2486,7 +2489,9 @@ impl QellApp {
         if self.config.format.contains_key(&lang) {
             if let Some(cmd) = configured {
                 self.format_with_command(&cmd, then_save);
-            } else if !then_save {
+            } else if then_save {
+                self.write_active();
+            } else {
                 self.notify(format!("Formatting is turned off for {lang} in your settings."));
             }
             return;
@@ -2500,7 +2505,8 @@ impl QellApp {
         match configured {
             Some(cmd) => self.format_with_command(&cmd, then_save),
             None if !then_save => self.notify(format!("No formatter for {lang}: set one with [format] in the settings.")),
-            None => {}
+            // No formatter for it: saved as it is.
+            None => self.write_active(),
         }
     }
 

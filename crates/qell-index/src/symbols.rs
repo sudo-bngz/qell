@@ -44,7 +44,8 @@ impl Extractor {
         // classes…) on top of JavaScript's, like its grammar's `inherits`.
         let ts_tags = format!("{}\n{}", tree_sitter_javascript::TAGS_QUERY, tree_sitter_typescript::TAGS_QUERY);
         let ts_locals = format!("{}\n{}", tree_sitter_javascript::LOCALS_QUERY, tree_sitter_typescript::LOCALS_QUERY);
-        let langs: [(&'static str, tree_sitter::Language, &str, &str); 6] = [
+        let langs: [(&'static str, tree_sitter::Language, &str, &str); 7] = [
+            ("python", tree_sitter_python::LANGUAGE.into(), tree_sitter_python::TAGS_QUERY, ""),
             ("rust", tree_sitter_rust::LANGUAGE.into(), tree_sitter_rust::TAGS_QUERY, ""),
             ("c", tree_sitter_c::LANGUAGE.into(), tree_sitter_c::TAGS_QUERY, ""),
             ("go", tree_sitter_go::LANGUAGE.into(), tree_sitter_go::TAGS_QUERY, ""),
@@ -194,6 +195,18 @@ mod tests {
         assert!(ts.iter().any(|s| s.name == "formatDate"), "{ts:?}");
         assert!(ts.iter().any(|s| s.name == "Store" && s.line == 1));
         assert!(ts.iter().any(|s| s.name == "Shape"), "TypeScript-only construct");
+    }
+
+    #[test]
+    fn python_definitions() {
+        let src = "import os\n\nclass Mailer:\n    def send(self, to):\n        pass\n\ndef main():\n    Mailer().send('x')\n";
+        let mut ex = Extractor::new();
+        assert!(ex.supports("python"));
+        let syms = ex.extract("python", src);
+        let names: Vec<(&str, &str)> = syms.iter().map(|s| (s.name.as_str(), s.kind.as_str())).collect();
+        assert!(names.contains(&("Mailer", "class")), "{names:?}");
+        assert!(names.contains(&("send", "function")) || names.contains(&("send", "method")), "{names:?}");
+        assert!(names.contains(&("main", "function")), "{names:?}");
     }
 
     #[test]

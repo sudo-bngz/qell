@@ -90,6 +90,7 @@ it for the command to run, click to copy it. The usual ones:
 rustup component add rust-analyzer          # Rust
 go install golang.org/x/tools/gopls@latest  # Go
 npm i -g typescript typescript-language-server  # TypeScript / JavaScript
+npm i -g pyright                            # Python (or pip install pyright)
 brew install hashicorp/tap/terraform-ls     # Terraform
 ```
 

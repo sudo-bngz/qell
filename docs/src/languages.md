@@ -2,7 +2,7 @@
 
 ## Highlighting
 
-Tree-sitter grammars highlight Rust, C, Go, JavaScript, TypeScript/TSX,
+Tree-sitter grammars highlight Rust, C, Go, Python, JavaScript, TypeScript/TSX,
 HCL/Terraform, VCL (Varnish), Markdown, HTML, CSS, JSON, TOML, YAML, XML,
 INI, shell scripts (including `.env` and dotfiles like `.bashrc`),
 Makefiles, Dockerfiles and nginx configuration. Other `.conf`-style files
@@ -25,6 +25,7 @@ you actually open files in.
 |---|---|
 | Rust | `rust-analyzer` |
 | Go | `gopls` |
+| Python | `pyright-langserver --stdio`, else `basedpyright-langserver --stdio`, `pylsp` or `jedi-language-server`: the first one installed |
 | TypeScript, JavaScript | `typescript-language-server --stdio` |
 | C, C++ | `clangd` |
 | Terraform | `terraform-ls serve` |

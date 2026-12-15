@@ -3,6 +3,19 @@
 All notable changes to Qell. Versions follow [Semantic Versioning](https://semver.org);
 0.x releases are previews, and things may still change between them.
 
+## [Unreleased]
+
+### Fixed
+
+- **Saving did nothing for a file Qell had no formatter for** — a Python
+  file, an `.ini`, a file of an unknown type — with *Format on Save* on
+  (the default): the save waited for a formatting that never came. Such a
+  file is now saved as it is.
+- **Python**: highlighting, the outline and go to definition without a
+  server, and its language server — `pyright`, else `basedpyright`,
+  `pylsp` or `jedi-language-server`, whichever is installed. A language
+  can now list several servers, the first one installed is used.
+
 ## [0.3.0] — 2026-12-09
 
 ### Added
