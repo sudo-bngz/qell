@@ -191,6 +191,16 @@ pub(crate) fn ago(when: SystemTime, now: SystemTime) -> String {
 /// `None` for the icon (icons turned off in Settings) gives the bare name.
 /// Names are set at the editor's font size, so the tree, the tabs and
 /// the code read as one text.
+/// Files and folders on rows of one height. A folder's row is its name's
+/// height (or the arrow's); a file is a button, which egui pads and makes
+/// at least `interact_size` tall, so files sat further apart than folders.
+fn even_rows(ui: &mut egui::Ui, font_size: f32) {
+    let text = ui.fonts_mut(|f| f.row_height(&FontId::proportional(font_size)));
+    let spacing = ui.spacing_mut();
+    spacing.button_padding.y = 0.0;
+    spacing.interact_size.y = text.max(spacing.icon_width);
+}
+
 pub fn icon_label(icon: Option<(char, Color32)>, name: &str, name_color: Color32, size: f32) -> LayoutJob {
     let mut job = LayoutJob::default();
     let mut gap = 0.0;
@@ -265,6 +275,7 @@ fn show_dir(app: &mut QellApp, ui: &mut egui::Ui, dir: &Path) {
     let default_color = app.palette.text;
     let folder_color = app.palette.text_dim;
     let show_icons = app.config.file_icons;
+    even_rows(ui, font_size);
     for e in entries {
         // Being renamed: a text field instead of the row.
         if app.tree_edit.as_ref().is_some_and(|t| t.kind == TreeEditKind::Rename(e.path.clone())) {
@@ -424,6 +435,7 @@ fn show_shortcuts(app: &mut QellApp, ui: &mut egui::Ui) {
         ui.label(RichText::new("Files you open show up here.").size(super::px(11.0)).italics().color(dim));
     }
     let active = app.docs.get(app.active).and_then(|d| d.buffer.path().map(Path::to_path_buf));
+    even_rows(ui, app.font_size);
     let root = app.root.clone();
     for e in shortcuts.folders.into_iter().chain(shortcuts.files) {
         let name = e.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
