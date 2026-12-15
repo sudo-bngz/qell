@@ -30,58 +30,65 @@ const STICKY_MAX: usize = 4;
 /// Central panel: tab strip + editor for the active document.
 pub fn show_central(app: &mut QellApp, ctx: &Context) {
     let bg = app.palette.editor_bg;
+    let window = app.window;
     egui::CentralPanel::default().frame(egui::Frame::new().fill(bg)).show(ctx, |ui| {
-        // The cluster view takes the whole area, k9s-style.
-        if app.k8s.open {
-            super::k8s::show(app, ui, ctx);
-            return;
-        }
-        if app.aws.open {
-            super::aws::show(app, ui, ctx);
-            return;
-        }
-        show_tabs(app, ui);
-        app.fix_split();
-        let Some(split) = app.split.clone() else {
-            show_pane(app, ui, ctx);
-            return;
-        };
-        // Split: the two sides share the width by `ratio`, which the border
-        // between them drags (kept as a share, so resizing the window or
-        // reopening keeps the proportion).
-        let border = app.palette.border;
-        let full = ui.available_rect_before_wrap();
-        let min = (160.0 / full.width()).min(0.5);
-        let ratio = split.ratio.clamp(min, 1.0 - min);
-        let mid = (full.left() + full.width() * ratio).round();
-        let left = Rect::from_min_max(full.min, Pos2::new(mid, full.bottom()));
-        let right = Rect::from_min_max(Pos2::new(mid + 1.0, full.top()), full.max);
-        ui.scope_builder(egui::UiBuilder::new().max_rect(right).id_salt("split_right"), |ui| {
-            ui.set_clip_rect(right);
-            show_side(app, ui, ctx, true, split.right_focused);
-        });
-        ui.scope_builder(egui::UiBuilder::new().max_rect(left).id_salt("split_left"), |ui| {
-            ui.set_clip_rect(left);
-            show_side(app, ui, ctx, false, split.right_focused);
-        });
-        // The border, on top of both sides so it gets the drag.
-        let handle = Rect::from_x_y_ranges(mid - 3.0..=mid + 3.0, full.y_range());
-        let resp = ui.interact(handle, ui.id().with("split_handle"), Sense::drag());
-        let active = resp.hovered() || resp.dragged();
-        if active {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
-        }
-        if resp.dragged() {
-            if let (Some(p), Some(s)) = (resp.interact_pointer_pos(), app.split.as_mut()) {
-                s.ratio = ((p.x - full.left()) / full.width()).clamp(min, 1.0 - min);
-            }
-        }
-        let color = if active { app.palette.accent } else { border };
-        ui.painter().vline(mid + 0.5, full.y_range(), Stroke::new(1.0_f32, color));
-        ui.allocate_rect(full, Sense::hover());
+        // Salted per window: two windows never share the editor's scroll.
+        ui.push_id(("window", window), |ui| central(app, ui, ctx));
     });
     show_completion_popup(app, ctx);
     show_signature_popup(app, ctx);
+}
+
+/// The editor area: tabs and the editor, the split, or a cloud view.
+fn central(app: &mut QellApp, ui: &mut egui::Ui, ctx: &Context) {
+    // The cluster view takes the whole area, k9s-style.
+    if app.k8s.open {
+        super::k8s::show(app, ui, ctx);
+        return;
+    }
+    if app.aws.open {
+        super::aws::show(app, ui, ctx);
+        return;
+    }
+    show_tabs(app, ui);
+    app.fix_split();
+    let Some(split) = app.split.clone() else {
+        show_pane(app, ui, ctx);
+        return;
+    };
+    // Split: the two sides share the width by `ratio`, which the border
+    // between them drags (kept as a share, so resizing the window or
+    // reopening keeps the proportion).
+    let border = app.palette.border;
+    let full = ui.available_rect_before_wrap();
+    let min = (160.0 / full.width()).min(0.5);
+    let ratio = split.ratio.clamp(min, 1.0 - min);
+    let mid = (full.left() + full.width() * ratio).round();
+    let left = Rect::from_min_max(full.min, Pos2::new(mid, full.bottom()));
+    let right = Rect::from_min_max(Pos2::new(mid + 1.0, full.top()), full.max);
+    ui.scope_builder(egui::UiBuilder::new().max_rect(right).id_salt("split_right"), |ui| {
+        ui.set_clip_rect(right);
+        show_side(app, ui, ctx, true, split.right_focused);
+    });
+    ui.scope_builder(egui::UiBuilder::new().max_rect(left).id_salt("split_left"), |ui| {
+        ui.set_clip_rect(left);
+        show_side(app, ui, ctx, false, split.right_focused);
+    });
+    // The border, on top of both sides so it gets the drag.
+    let handle = Rect::from_x_y_ranges(mid - 3.0..=mid + 3.0, full.y_range());
+    let resp = ui.interact(handle, ui.id().with("split_handle"), Sense::drag());
+    let active = resp.hovered() || resp.dragged();
+    if active {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+    }
+    if resp.dragged() {
+        if let (Some(p), Some(s)) = (resp.interact_pointer_pos(), app.split.as_mut()) {
+            s.ratio = ((p.x - full.left()) / full.width()).clamp(min, 1.0 - min);
+        }
+    }
+    let color = if active { app.palette.accent } else { border };
+    ui.painter().vline(mid + 0.5, full.y_range(), Stroke::new(1.0_f32, color));
+    ui.allocate_rect(full, Sense::hover());
 }
 
 /// The signature of the call being typed, above the cursor, the parameter
@@ -112,7 +119,7 @@ fn show_signature_popup(app: &mut QellApp, ctx: &Context) {
         lines.join("\n")
     };
     let anchor = app.completion.anchor - Vec2::new(0.0, row_h + 4.0);
-    egui::Area::new(egui::Id::new("signature_popup"))
+    egui::Area::new(app.wid("signature_popup"))
         .order(egui::Order::Foreground)
         .pivot(Align2::LEFT_BOTTOM)
         .fixed_pos(anchor)
@@ -239,7 +246,7 @@ fn show_manifest_bar(app: &mut QellApp, ui: &mut egui::Ui) {
     };
     let text = format!("{} ({where_}) — saving applies it to the cluster", manifest.object.slash());
     let (fg, accent) = (app.palette.text, app.palette.accent);
-    egui::TopBottomPanel::top("manifest_bar")
+    egui::TopBottomPanel::top(app.wid("manifest_bar"))
         .show_separator_line(false)
         .frame(egui::Frame::new().fill(accent.gamma_multiply(0.22)).inner_margin(egui::Margin::symmetric(10, 4)))
         .show_inside(ui, |ui| {
@@ -257,7 +264,7 @@ fn show_disk_bar(app: &mut QellApp, ui: &mut egui::Ui) {
     let (text, warn) = (app.palette.text, app.palette.warning);
     let deleted = conflict == DiskChange::Deleted;
     let mut choice: Option<bool> = None;
-    egui::TopBottomPanel::top("disk_bar")
+    egui::TopBottomPanel::top(app.wid("disk_bar"))
         .show_separator_line(false)
         .frame(egui::Frame::new().fill(warn.gamma_multiply(0.22)).inner_margin(egui::Margin::symmetric(10, 5)))
         .show_inside(ui, |ui| {
@@ -288,7 +295,7 @@ fn show_vim_bar(app: &mut QellApp, ui: &mut egui::Ui) {
     let font = app.palette.mono(app.font_size * 0.95);
     let height = ui.fonts_mut(|f| f.row_height(&font)).ceil() + 6.0;
     let (text, dim, error, chrome) = (app.palette.text, app.palette.text_dim, app.palette.error, app.palette.chrome_bg);
-    egui::TopBottomPanel::bottom("vim_bar")
+    egui::TopBottomPanel::bottom(app.wid("vim_bar"))
         .exact_height(height)
         .show_separator_line(false)
         .frame(egui::Frame::new().fill(chrome).inner_margin(egui::Margin::symmetric(8, 0)))
@@ -1874,7 +1881,7 @@ fn show_editor(app: &mut QellApp, ui: &mut egui::Ui) {
 fn hunk_menu(app: &mut QellApp, ctx: &egui::Context, just_opened: bool) {
     let Some((line, at)) = app.hunk_menu else { return };
     let (mut revert, mut stage, mut close) = (false, false, false);
-    let area = egui::Area::new(egui::Id::new("qell-hunk-menu"))
+    let area = egui::Area::new(app.wid("qell-hunk-menu"))
         .order(egui::Order::Foreground)
         .fixed_pos(at + Vec2::new(6.0, 6.0))
         .show(ctx, |ui| {
@@ -1955,7 +1962,7 @@ pub fn show_ask_close(app: &mut QellApp, ctx: &egui::Context) {
         (CloseAsk::Quit, _) => format!("{} files have unsaved changes. Save them before quitting?", names.len()),
     };
     let mut answer = None;
-    let modal = egui::Modal::new(egui::Id::new("ask_close")).show(ctx, |ui| {
+    let modal = egui::Modal::new(app.wid("ask_close")).show(ctx, |ui| {
         ui.set_width(380.0);
         ui.label(egui::RichText::new(question).strong().color(text));
         if names.len() > 1 {
@@ -2339,7 +2346,7 @@ fn show_completion_popup(app: &mut QellApp, ctx: &Context) {
     const WIDTH: f32 = 440.0;
     let mut clicked = None;
 
-    let popup = egui::Area::new(egui::Id::new("completion_popup"))
+    let popup = egui::Area::new(app.wid("completion_popup"))
         .order(egui::Order::Foreground)
         .fixed_pos(anchor + Vec2::new(0.0, 2.0))
         .show(ctx, |ui| {
@@ -2423,7 +2430,7 @@ fn show_completion_popup(app: &mut QellApp, ctx: &Context) {
                 list.left_top() - Vec2::new(4.0 + DOC_W, 0.0)
             };
             let code_bg = app.palette.editor_bg;
-            egui::Area::new(egui::Id::new("completion_docs")).order(egui::Order::Foreground).fixed_pos(pos).show(ctx, |ui| {
+            egui::Area::new(app.wid("completion_docs")).order(egui::Order::Foreground).fixed_pos(pos).show(ctx, |ui| {
                 egui::Frame::popup(ui.style()).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
                     ui.set_width(DOC_W - 16.0);
                     // No scroll area: inside a floating panel it keeps the

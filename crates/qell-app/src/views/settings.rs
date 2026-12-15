@@ -454,7 +454,7 @@ pub fn show(app: &mut QellApp, ctx: &Context) {
     let mut open = true;
     let mut open_file = false;
     egui::Window::new("Settings")
-        .id(Id::new("qell-settings"))
+        .id(app.wid("qell-settings"))
         .open(&mut open)
         .collapsible(false)
         .resizable(false)

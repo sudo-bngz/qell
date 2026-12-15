@@ -12,7 +12,7 @@ pub fn show(app: &mut QellApp, ctx: &Context) {
     let accent = app.palette.accent;
     let mut copied = false;
 
-    egui::TopBottomPanel::bottom("status_bar").exact_height(22.0).show(ctx, |ui| {
+    egui::TopBottomPanel::bottom(app.wid("status_bar")).exact_height(22.0).show(ctx, |ui| {
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 14.0;
             let small = |t: String| RichText::new(t).size(12.0);

@@ -199,7 +199,7 @@ pub fn show(app: &mut QellApp, ctx: &egui::Context) {
     let mut ask = false;
     let mut quiet = false;
     let mut dismiss = false;
-    let resp = Area::new(Id::new("cody")).order(Order::Foreground).fixed_pos(pos).show(ctx, |ui| {
+    let resp = Area::new(app.wid("cody")).order(Order::Foreground).fixed_pos(pos).show(ctx, |ui| {
         let (rect, resp) = ui.allocate_exact_size(Vec2::splat(SIZE), Sense::click_and_drag());
         let rect = rect.translate(Vec2::new(0.0, bob));
         // The eyes follow the pointer.
@@ -263,7 +263,7 @@ pub fn show(app: &mut QellApp, ctx: &egui::Context) {
         let size = app.font_size.clamp(12.0, 16.0);
         let (fill, border, text, dim) = (app.palette.chrome_bg, app.palette.border, app.palette.text, app.palette.text_dim);
         let mut close = false;
-        Area::new(Id::new("cody-bubble")).order(Order::Foreground).pivot(pivot).fixed_pos(anchor).constrain_to(screen).show(
+        Area::new(app.wid("cody-bubble")).order(Order::Foreground).pivot(pivot).fixed_pos(anchor).constrain_to(screen).show(
             ctx,
             |ui| {
                 egui::Frame::new().fill(fill).stroke(Stroke::new(1.0_f32, border)).corner_radius(10.0).inner_margin(10.0).show(

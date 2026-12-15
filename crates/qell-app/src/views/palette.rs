@@ -189,7 +189,7 @@ pub fn show(app: &mut QellApp, ctx: &Context) {
                     Some(rel) => format!("~/{}", rel.display()),
                     None => p.display().to_string(),
                 };
-                let tabs = app.session.tab_count(p);
+                let tabs = app.session.borrow().tab_count(p);
                 let hint =
                     if tabs == 0 { place.clone() } else { format!("{place} · {tabs} tab{}", if tabs == 1 { "" } else { "s" }) };
                 if fuzzy_score(&query, &format!("{name} {place}")).is_some() {
@@ -270,7 +270,7 @@ pub fn show(app: &mut QellApp, ctx: &Context) {
     let mut chosen: Option<usize> = None;
     let mut close = false;
 
-    egui::Area::new(egui::Id::new("command_palette"))
+    egui::Area::new(app.wid("command_palette"))
         .order(egui::Order::Foreground)
         .fixed_pos(egui::Pos2::new(screen.center().x - width / 2.0, screen.top() + 48.0))
         .show(ctx, |ui| {

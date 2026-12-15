@@ -433,7 +433,10 @@ impl crate::app::QellApp {
             self.companion.commands_at = Some(now);
             let (new, len) = new_commands(&crate::activity::commands_path(), self.companion.commands_seen);
             self.companion.commands_seen = Some(len);
-            happenings.extend(notable(&new));
+            // Every window reads the record; the one you're in speaks.
+            if ctx.input(|i| i.focused) {
+                happenings.extend(notable(&new));
+            }
         }
         if !self.companion.loaded {
             self.companion.loaded = true;

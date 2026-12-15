@@ -32,6 +32,7 @@ mod testrun;
 mod theme;
 mod views;
 mod vim;
+mod windows;
 
 use std::path::PathBuf;
 
@@ -116,6 +117,8 @@ fn main() -> eframe::Result {
 
     // macOS once passed `-psn_…` to apps opened from the Finder.
     let arg = std::env::args().skip(1).find(|a| !a.starts_with("-psn_")).map(PathBuf::from);
+    // Opened without a folder, Qell comes back as it was: every window.
+    let restore = arg.is_none();
     let (root, file) = match arg {
         Some(p) if p.is_dir() => (p, None),
         Some(p) => {
@@ -139,5 +142,5 @@ fn main() -> eframe::Result {
             .with_icon(appicon::data(config::Config::load().app_icon)),
         ..Default::default()
     };
-    eframe::run_native("Qell", options, Box::new(move |cc| Ok(Box::new(app::QellApp::new(cc, root, file)))))
+    eframe::run_native("Qell", options, Box::new(move |cc| Ok(Box::new(windows::Windows::new(cc, root, file, restore)))))
 }
