@@ -2,7 +2,8 @@
 
 ## Highlighting
 
-Tree-sitter grammars highlight Rust, C, Go, Python, JavaScript, TypeScript/TSX,
+Tree-sitter grammars highlight Rust, C, C++, Go, Python, Java, C#, Kotlin,
+PHP, Ruby, Swift, Dart, Scala, Lua, R, SQL, JavaScript, TypeScript/TSX,
 HCL/Terraform, VCL (Varnish), Markdown, HTML, CSS, JSON, TOML, YAML, XML,
 INI, shell scripts (including `.env` and dotfiles like `.bashrc`),
 Makefiles, Dockerfiles and nginx configuration. Other `.conf`-style files
@@ -12,6 +13,11 @@ Makefiles, Dockerfiles and nginx configuration. Other `.conf`-style files
 Embedded code is highlighted too: fenced blocks in Markdown,
 `<script>` and `<style>` in HTML, `RUN` lines in Dockerfiles, recipes in
 Makefiles.
+
+The same grammars give, with no language server, the **Outline**, folding,
+bracket pairs and the index behind **Go to definition** and
+**Go to Symbol** for every one of those languages (SQL: tables, views and
+functions).
 
 ## Language servers
 
@@ -28,7 +34,20 @@ you actually open files in.
 | Python | `pyright-langserver --stdio`, else `basedpyright-langserver --stdio`, `pylsp` or `jedi-language-server`: the first one installed |
 | TypeScript, JavaScript | `typescript-language-server --stdio` |
 | C, C++ | `clangd` |
+| Java | `jdtls` |
+| C# | `csharp-ls`, else `OmniSharp -lsp` |
+| Kotlin | `kotlin-lsp --stdio`, else `kotlin-language-server` |
+| PHP | `intelephense --stdio`, else `phpactor language-server` |
+| Ruby | `ruby-lsp`, else `solargraph stdio` |
+| Swift | `sourcekit-lsp` |
+| Dart | `dart language-server` |
+| Scala | `metals` |
+| Lua | `lua-language-server` |
+| R | `R -e 'languageserver::run()'` (the `languageserver` package) |
+| SQL | `sqls` |
 | Terraform | `terraform-ls serve` |
+
+When a language lists several servers, the first one installed is used.
 
 Servers are found on your `PATH` and **never installed by Qell**. When one
 is missing the status bar says *LSP not installed*; hover it for the
