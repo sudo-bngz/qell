@@ -150,28 +150,48 @@ impl Registry {
         self.current.insert(lang_id.to_string(), root.clone());
         let key: Key = (lang_id.to_string(), root.clone());
         if !self.clients.contains_key(&key) && !self.failed.contains(&key) {
-            let owned: Vec<String> = match self.overrides.get(lang_id) {
-                Some(c) if !c.is_empty() => c.clone(),
-                _ => languages.get(lang_id)?.lsp?.iter().map(|s| s.to_string()).collect(),
+            // The configured server, or the language's own and then its
+            // alternatives: the first one installed is used.
+            let candidates: Vec<Vec<String>> = match self.overrides.get(lang_id) {
+                Some(c) if !c.is_empty() => vec![c.clone()],
+                _ => {
+                    let lang = languages.get(lang_id)?;
+                    let own = lang.lsp?;
+                    std::iter::once(own)
+                        .chain(lang.lsp_alternatives.iter().copied())
+                        .map(|c| c.iter().map(|s| s.to_string()).collect())
+                        .collect()
+                }
             };
-            let cmd: Vec<&str> = owned.iter().map(String::as_str).collect();
-            log::debug!("starting {} for {lang_id} in {}", cmd.first().copied().unwrap_or_default(), root.display());
-            match Client::start(lang_id, &cmd, &root, self.events_tx.clone(), self.waker.clone()) {
-                Ok(c) => {
+            let mut started = None;
+            for owned in &candidates {
+                let cmd: Vec<&str> = owned.iter().map(String::as_str).collect();
+                log::debug!("starting {} for {lang_id} in {}", cmd.first().copied().unwrap_or_default(), root.display());
+                match Client::start(lang_id, &cmd, &root, self.events_tx.clone(), self.waker.clone()) {
+                    Ok(c) => {
+                        started = Some(c);
+                        break;
+                    }
+                    Err(e) if is_not_found(&e) => continue,
+                    Err(e) => {
+                        log::warn!("{e:#}");
+                        self.failed.insert(key);
+                        let _ = self.events_tx.send(Event::Exited { language: lang_id.to_string(), reason: format!("{e:#}") });
+                        return None;
+                    }
+                }
+            }
+            match started {
+                Some(c) => {
                     self.clients.insert(key.clone(), c);
                 }
-                Err(e) if is_not_found(&e) => {
-                    let program = cmd.first().copied().unwrap_or_default().to_string();
+                None => {
+                    // None is installed: the hint is for the first one.
+                    let program = candidates.first().and_then(|c| c.first()).cloned().unwrap_or_default();
                     log::debug!("{program} not installed: no language server for {lang_id}");
                     self.failed.insert(key.clone());
                     self.missing.insert(key, program.clone());
                     let _ = self.events_tx.send(Event::NotInstalled { language: lang_id.to_string(), program });
-                    return None;
-                }
-                Err(e) => {
-                    log::warn!("{e:#}");
-                    self.failed.insert(key);
-                    let _ = self.events_tx.send(Event::Exited { language: lang_id.to_string(), reason: format!("{e:#}") });
                     return None;
                 }
             }
@@ -477,6 +497,13 @@ pub fn install_hint(program: &str) -> Option<InstallHint> {
         ),
         "clangd" if mac => hint("brew install llvm", Some("Then put $(brew --prefix llvm)/bin on your PATH.")),
         "clangd" => hint("sudo apt install clangd", Some("Or your distribution's clangd package.")),
+        "pyright-langserver" => hint(
+            "npm install -g pyright",
+            Some("Or pip install pyright. basedpyright, pylsp (python-lsp-server) and jedi-language-server work too."),
+        ),
+        "basedpyright-langserver" => hint("pip install basedpyright", None),
+        "pylsp" => hint("pip install python-lsp-server", None),
+        "jedi-language-server" => hint("pip install jedi-language-server", None),
         _ => None,
     }
 }
@@ -533,7 +560,7 @@ mod tests {
     #[test]
     fn every_builtin_server_has_an_install_hint() {
         for lang in qell_core::syntax::builtin_languages() {
-            if let Some(cmd) = lang.lsp {
+            for cmd in lang.lsp.into_iter().chain(lang.lsp_alternatives.iter().copied()) {
                 assert!(install_hint(cmd[0]).is_some(), "no install hint for {}", cmd[0]);
             }
         }

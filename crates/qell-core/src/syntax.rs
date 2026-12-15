@@ -188,6 +188,9 @@ pub struct Language {
     pub aliases: &'static [&'static str],
     /// Command line of the language server, if one is known.
     pub lsp: Option<&'static [&'static str]>,
+    /// Other servers for the language, tried in order when `lsp` isn't
+    /// installed (Python has several of equal standing).
+    pub lsp_alternatives: &'static [&'static [&'static str]],
     /// Hand-written highlighter for languages without a tree-sitter grammar.
     pub lexer: Option<fn(&str) -> Vec<HighlightSpan>>,
     /// Internal languages (Markdown's inline grammar) are only reachable
@@ -284,6 +287,17 @@ pub fn builtin_languages() -> Vec<Language> {
             aliases: &["golang"],
             lsp: Some(&["gopls"]),
             grammar: Some(Grammar::new(tree_sitter_go::LANGUAGE.into(), tree_sitter_go::HIGHLIGHTS_QUERY)),
+            ..Default::default()
+        },
+        Language {
+            id: "python",
+            name: "Python",
+            extensions: &["py", "pyi", "pyw"],
+            filenames: &["SConstruct", "SConscript", "Snakefile"],
+            aliases: &["py", "python3", "py3"],
+            lsp: Some(&["pyright-langserver", "--stdio"]),
+            lsp_alternatives: &[&["basedpyright-langserver", "--stdio"], &["pylsp"], &["jedi-language-server"]],
+            grammar: Some(Grammar::new(tree_sitter_python::LANGUAGE.into(), tree_sitter_python::HIGHLIGHTS_QUERY)),
             ..Default::default()
         },
         Language {
@@ -748,6 +762,10 @@ mod tests {
             ("typescriptreact", "const e = <div className=\"a\">{x}</div>\n", "div", &[Tag]),
             ("typescriptreact", "const e = <div className=\"a\">{x}</div>\n", "const", &[Keyword]),
             ("javascript", "const e = <App title=\"t\" />\n", "App", &[Tag, Type, Function]),
+            ("python", "import os\ndef f(x):\n    return x  # c\n", "def", &[Keyword]),
+            ("python", "import os\ndef f(x):\n    return x  # c\n", "f", &[Function]),
+            ("python", "import os\ndef f(x):\n    return x  # c\n", "# c", &[Comment]),
+            ("python", "s = \"hi\"\n", "\"hi\"", &[String]),
         ];
         let mut failures = Vec::new();
         for (lang, src, token, expected) in cases {
