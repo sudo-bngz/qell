@@ -504,6 +504,32 @@ pub fn install_hint(program: &str) -> Option<InstallHint> {
         "basedpyright-langserver" => hint("pip install basedpyright", None),
         "pylsp" => hint("pip install python-lsp-server", None),
         "jedi-language-server" => hint("pip install jedi-language-server", None),
+        "jdtls" if mac => hint("brew install jdtls", None),
+        "jdtls" => hint(
+            "brew install jdtls",
+            Some("Or download it from https://download.eclipse.org/jdtls/snapshots/ and put its bin/ on your PATH."),
+        ),
+        "csharp-ls" => hint("dotnet tool install --global csharp-ls", Some("Make sure ~/.dotnet/tools is on your PATH.")),
+        "OmniSharp" => hint(
+            "brew install omnisharp/omnisharp-roslyn/omnisharp-mono",
+            Some("Or download it from https://github.com/OmniSharp/omnisharp-roslyn/releases."),
+        ),
+        "kotlin-lsp" => hint("brew install JetBrains/utils/kotlin-lsp", Some("kotlin-language-server works too.")),
+        "kotlin-language-server" => hint("brew install kotlin-language-server", None),
+        "intelephense" => hint("npm install -g intelephense", Some("phpactor works too.")),
+        "phpactor" => hint("brew install phpactor", None),
+        "ruby-lsp" => hint("gem install ruby-lsp", Some("solargraph works too.")),
+        "solargraph" => hint("gem install solargraph", None),
+        "sourcekit-lsp" if mac => hint("xcode-select --install", Some("sourcekit-lsp comes with Xcode and the Swift toolchain.")),
+        "sourcekit-lsp" => hint("https://www.swift.org/install/", Some("sourcekit-lsp comes with the Swift toolchain.")),
+        "dart" => hint("https://dart.dev/get-dart", Some("The server comes with the Dart (or Flutter) SDK.")),
+        "metals" => hint("coursier install metals", Some("Get coursier from https://get-coursier.io.")),
+        "lua-language-server" if mac => hint("brew install lua-language-server", None),
+        "lua-language-server" => {
+            hint("brew install lua-language-server", Some("Or your distribution's package, or https://luals.github.io."))
+        }
+        "R" => hint("R -e 'install.packages(\"languageserver\")'", Some("R itself must be installed and on your PATH.")),
+        "sqls" => hint("go install github.com/sqls-server/sqls@latest", Some("Make sure $(go env GOPATH)/bin is on your PATH.")),
         _ => None,
     }
 }

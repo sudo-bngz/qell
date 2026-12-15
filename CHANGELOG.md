@@ -5,6 +5,22 @@ All notable changes to Qell. Versions follow [Semantic Versioning](https://semve
 
 ## [Unreleased]
 
+### Added
+
+- **The 20 most used languages**: C++, Java, C#, Kotlin, PHP, Ruby,
+  Swift, Dart, Scala, Lua, R and SQL join Python, JavaScript, TypeScript,
+  Go, Rust, C, shell and HTML/CSS. Each has its tree-sitter grammar
+  (colours, folding, brackets), its definitions read without a server
+  (Outline, go to definition, Go to Symbol), its language server (with
+  alternatives where there are several: `csharp-ls`/OmniSharp,
+  `kotlin-lsp`/`kotlin-language-server`, `intelephense`/`phpactor`,
+  `ruby-lsp`/`solargraph`), its project markers, and a formatter where one
+  reads stdin (`google-java-format`, `ktfmt`, `swift-format`, `scalafmt`,
+  `stylua`). Nothing is installed by Qell.
+- Grammars whose queries mark `@spell` (Swift's comments) and name
+  keywords `keyword.function`/`keyword.return` (`fun`, `func`, `def`,
+  `end`) are coloured right.
+
 ### Fixed
 
 - **Saving did nothing for a file Qell had no formatter for** — a Python

@@ -37,6 +37,19 @@ const CAPTURE_NAMES: &[&str] = &[
     "function.method",
     "function.special",
     "keyword",
+    // Keywords some grammars name after what they introduce (`fun`, `def`,
+    // `func`, `return`): without these, `keyword.function` would match
+    // `function` as well as `keyword` and come out coloured as a call.
+    "keyword.function",
+    "keyword.return",
+    "keyword.operator",
+    "keyword.import",
+    "keyword.coroutine",
+    "keyword.conditional",
+    "keyword.repeat",
+    "keyword.exception",
+    "keyword.modifier",
+    "keyword.type",
     "label",
     "number",
     "operator",
@@ -144,8 +157,27 @@ impl TokenKind {
             "boolean" | "constant" | "constant.builtin" | "escape" | "string.escape" => Constant,
             "constructor" => Type,
             "function" | "function.builtin" | "function.macro" | "function.method" | "function.special" => Function,
-            "keyword" | "conditional" | "repeat" | "include" | "exception" | "import" | "media" | "keyframes" | "supports"
-            | "namespace" | "charset" => Keyword,
+            "keyword"
+            | "keyword.function"
+            | "keyword.return"
+            | "keyword.operator"
+            | "keyword.import"
+            | "keyword.coroutine"
+            | "keyword.conditional"
+            | "keyword.repeat"
+            | "keyword.exception"
+            | "keyword.modifier"
+            | "keyword.type"
+            | "conditional"
+            | "repeat"
+            | "include"
+            | "exception"
+            | "import"
+            | "media"
+            | "keyframes"
+            | "supports"
+            | "namespace"
+            | "charset" => Keyword,
             "label" => Label,
             "number" => Number,
             "operator" => Operator,
@@ -256,6 +288,11 @@ static TSX_HIGHLIGHTS: LazyLock<String> = LazyLock::new(|| {
 static TS_LOCALS: LazyLock<String> =
     LazyLock::new(|| format!("{}\n{}", tree_sitter_javascript::LOCALS_QUERY, tree_sitter_typescript::LOCALS_QUERY));
 
+/// C++'s highlights only cover what it adds to C: C's go underneath, as
+/// the grammar's own configuration does.
+static CPP_HIGHLIGHTS: LazyLock<String> =
+    LazyLock::new(|| format!("{}\n{}", tree_sitter_c::HIGHLIGHT_QUERY, tree_sitter_cpp::HIGHLIGHT_QUERY));
+
 /// Every language Qell ships with. Adding a language is adding one entry
 /// here (plus a grammar crate in `Cargo.toml`).
 pub fn builtin_languages() -> Vec<Language> {
@@ -298,6 +335,136 @@ pub fn builtin_languages() -> Vec<Language> {
             lsp: Some(&["pyright-langserver", "--stdio"]),
             lsp_alternatives: &[&["basedpyright-langserver", "--stdio"], &["pylsp"], &["jedi-language-server"]],
             grammar: Some(Grammar::new(tree_sitter_python::LANGUAGE.into(), tree_sitter_python::HIGHLIGHTS_QUERY)),
+            ..Default::default()
+        },
+        Language {
+            id: "cpp",
+            name: "C++",
+            extensions: &["cpp", "cc", "cxx", "c++", "hpp", "hh", "hxx", "h++", "ipp", "tpp", "ino"],
+            aliases: &["c++", "cxx"],
+            lsp: Some(&["clangd"]),
+            grammar: Some(Grammar::new(tree_sitter_cpp::LANGUAGE.into(), &CPP_HIGHLIGHTS)),
+            ..Default::default()
+        },
+        Language {
+            id: "java",
+            name: "Java",
+            extensions: &["java"],
+            lsp: Some(&["jdtls"]),
+            grammar: Some(Grammar::new(tree_sitter_java::LANGUAGE.into(), tree_sitter_java::HIGHLIGHTS_QUERY)),
+            ..Default::default()
+        },
+        Language {
+            id: "csharp",
+            name: "C#",
+            extensions: &["cs", "csx"],
+            aliases: &["cs", "c#"],
+            lsp: Some(&["csharp-ls"]),
+            lsp_alternatives: &[&["OmniSharp", "-lsp"]],
+            grammar: Some(Grammar::new(tree_sitter_c_sharp::LANGUAGE.into(), tree_sitter_c_sharp::HIGHLIGHTS_QUERY)),
+            ..Default::default()
+        },
+        Language {
+            id: "kotlin",
+            name: "Kotlin",
+            extensions: &["kt", "kts"],
+            aliases: &["kt"],
+            lsp: Some(&["kotlin-lsp", "--stdio"]),
+            lsp_alternatives: &[&["kotlin-language-server"]],
+            grammar: Some(
+                Grammar::new(arborium_kotlin::language().into(), arborium_kotlin::HIGHLIGHTS_QUERY)
+                    .locals(arborium_kotlin::LOCALS_QUERY),
+            ),
+            ..Default::default()
+        },
+        Language {
+            id: "php",
+            name: "PHP",
+            extensions: &["php", "phtml", "php3", "php4", "php5", "phps"],
+            lsp: Some(&["intelephense", "--stdio"]),
+            lsp_alternatives: &[&["phpactor", "language-server"]],
+            grammar: Some(
+                Grammar::new(tree_sitter_php::LANGUAGE_PHP.into(), tree_sitter_php::HIGHLIGHTS_QUERY)
+                    .injections(tree_sitter_php::INJECTIONS_QUERY),
+            ),
+            ..Default::default()
+        },
+        Language {
+            id: "ruby",
+            name: "Ruby",
+            extensions: &["rb", "rake", "gemspec", "ru"],
+            filenames: &["Gemfile", "Rakefile", "Guardfile", "Vagrantfile", "Brewfile", "Podfile", "Fastfile"],
+            aliases: &["rb"],
+            lsp: Some(&["ruby-lsp"]),
+            lsp_alternatives: &[&["solargraph", "stdio"]],
+            grammar: Some(
+                Grammar::new(tree_sitter_ruby::LANGUAGE.into(), tree_sitter_ruby::HIGHLIGHTS_QUERY)
+                    .locals(tree_sitter_ruby::LOCALS_QUERY),
+            ),
+            ..Default::default()
+        },
+        Language {
+            id: "swift",
+            name: "Swift",
+            extensions: &["swift"],
+            lsp: Some(&["sourcekit-lsp"]),
+            grammar: Some(
+                Grammar::new(tree_sitter_swift::LANGUAGE.into(), tree_sitter_swift::HIGHLIGHTS_QUERY)
+                    .locals(tree_sitter_swift::LOCALS_QUERY),
+            ),
+            ..Default::default()
+        },
+        Language {
+            id: "dart",
+            name: "Dart",
+            extensions: &["dart"],
+            lsp: Some(&["dart", "language-server", "--protocol=lsp"]),
+            grammar: Some(Grammar::new(tree_sitter_dart::LANGUAGE.into(), tree_sitter_dart::HIGHLIGHTS_QUERY)),
+            ..Default::default()
+        },
+        Language {
+            id: "scala",
+            name: "Scala",
+            extensions: &["scala", "sc", "sbt"],
+            lsp: Some(&["metals"]),
+            grammar: Some(
+                Grammar::new(tree_sitter_scala::LANGUAGE.into(), tree_sitter_scala::HIGHLIGHTS_QUERY)
+                    .locals(tree_sitter_scala::LOCALS_QUERY),
+            ),
+            ..Default::default()
+        },
+        Language {
+            id: "lua",
+            name: "Lua",
+            extensions: &["lua", "rockspec"],
+            filenames: &[".luacheckrc"],
+            lsp: Some(&["lua-language-server"]),
+            grammar: Some(
+                Grammar::new(tree_sitter_lua::LANGUAGE.into(), tree_sitter_lua::HIGHLIGHTS_QUERY)
+                    .injections(tree_sitter_lua::INJECTIONS_QUERY)
+                    .locals(tree_sitter_lua::LOCALS_QUERY),
+            ),
+            ..Default::default()
+        },
+        Language {
+            id: "r",
+            name: "R",
+            extensions: &["r", "rprofile"],
+            filenames: &[".Rprofile"],
+            aliases: &["rscript"],
+            lsp: Some(&["R", "--no-echo", "-e", "languageserver::run()"]),
+            grammar: Some(
+                Grammar::new(tree_sitter_r::LANGUAGE.into(), tree_sitter_r::HIGHLIGHTS_QUERY).locals(tree_sitter_r::LOCALS_QUERY),
+            ),
+            ..Default::default()
+        },
+        Language {
+            id: "sql",
+            name: "SQL",
+            extensions: &["sql", "ddl", "dml", "pgsql", "psql"],
+            aliases: &["postgresql", "mysql", "sqlite", "plsql"],
+            lsp: Some(&["sqls"]),
+            grammar: Some(Grammar::new(tree_sitter_sequel::LANGUAGE.into(), tree_sitter_sequel::HIGHLIGHTS_QUERY)),
             ..Default::default()
         },
         Language {
@@ -528,6 +695,13 @@ pub fn language_for_path(path: &Path) -> Option<String> {
     languages.into_iter().find(|l| !l.hidden && l.extensions.contains(&ext.as_str())).map(|l| l.id.to_string())
 }
 
+/// The query without Neovim's `@spell` / `@nospell` captures. They mark
+/// where to spell-check, not a colour, but tree-sitter-highlight takes a
+/// node's last capture, so `(comment) @comment @spell` came out plain.
+fn without_spell_captures(query: &str) -> String {
+    query.replace(" @nospell", "").replace(" @spell", "").replace("\t@nospell", "").replace("\t@spell", "")
+}
+
 /// Compiled grammars plus a highlighter. One per editor is plenty; it is
 /// cheap to create but compiling the queries takes a few milliseconds per
 /// language, so keep it around.
@@ -551,7 +725,8 @@ impl LanguageRegistry {
         let mut configs = HashMap::new();
         for lang in &languages {
             let Some(g) = &lang.grammar else { continue };
-            match HighlightConfiguration::new(g.language.clone(), lang.id, g.highlights, g.injections, g.locals) {
+            let highlights = without_spell_captures(g.highlights);
+            match HighlightConfiguration::new(g.language.clone(), lang.id, &highlights, g.injections, g.locals) {
                 Ok(mut cfg) => {
                     cfg.configure(CAPTURE_NAMES);
                     configs.insert(lang.id, cfg);
@@ -766,6 +941,44 @@ mod tests {
             ("python", "import os\ndef f(x):\n    return x  # c\n", "f", &[Function]),
             ("python", "import os\ndef f(x):\n    return x  # c\n", "# c", &[Comment]),
             ("python", "s = \"hi\"\n", "\"hi\"", &[String]),
+            ("cpp", "class Box { public: int size() const { return 42; } };\n", "class", &[Keyword]),
+            ("cpp", "class Box { public: int size() const { return 42; } };\n", "Box", &[Type]),
+            ("cpp", "class Box { public: int size() const { return 42; } };\n", "size", &[Function]),
+            ("cpp", "// note\nauto s = \"hi\";\n", "// note", &[Comment]),
+            ("cpp", "// note\nauto s = \"hi\";\n", "\"hi\"", &[String]),
+            ("java", "public class Box { int size() { return 42; } }\n", "public", &[Keyword]),
+            ("java", "public class Box { int size() { return 42; } }\n", "Box", &[Type]),
+            ("java", "public class Box { int size() { return 42; } }\n", "size", &[Function]),
+            ("csharp", "public class Box { int Size() { return 42; } } // note\n", "class", &[Keyword]),
+            ("csharp", "public class Box { int Size() { return 42; } } // note\n", "Size", &[Function]),
+            ("csharp", "public class Box { int Size() { return 42; } } // note\n", "// note", &[Comment]),
+            ("kotlin", "class Box { fun size(): Int { return 42 } }\n", "fun", &[Keyword]),
+            ("kotlin", "class Box { fun size(): Int { return 42 } }\n", "size", &[Function]),
+            ("kotlin", "class Box { fun size(): Int { return 42 } }\n", "Int", &[Type]),
+            ("php", "<?php\nclass Box { function size() { return 42; } }\n", "function", &[Keyword]),
+            ("php", "<?php\nclass Box { function size() { return 42; } }\n", "size", &[Function]),
+            ("ruby", "# note\ndef size\n  42\nend\n", "def", &[Keyword]),
+            ("ruby", "# note\ndef size\n  42\nend\n", "size", &[Function]),
+            ("ruby", "# note\ndef size\n  42\nend\n", "# note", &[Comment]),
+            ("swift", "// note\nfunc size() -> Int { return 42 }\n", "func", &[Keyword]),
+            ("swift", "// note\nfunc size() -> Int { return 42 }\n", "size", &[Function]),
+            ("swift", "// note\nfunc size() -> Int { return 42 }\n", "// note", &[Comment]),
+            ("dart", "class Box { int size() { return 42; } } // note\n", "class", &[Keyword]),
+            ("dart", "class Box { int size() { return 42; } } // note\n", "size", &[Function]),
+            ("dart", "class Box { int size() { return 42; } } // note\n", "// note", &[Comment]),
+            ("scala", "class Box { def size(): Int = 42 } // note\n", "def", &[Keyword]),
+            ("scala", "class Box { def size(): Int = 42 } // note\n", "Int", &[Type]),
+            ("scala", "class Box { def size(): Int = 42 } // note\n", "// note", &[Comment]),
+            ("lua", "-- note\nlocal function size()\n  return 42\nend\n", "function", &[Keyword]),
+            ("lua", "-- note\nlocal function size()\n  return 42\nend\n", "size", &[Function]),
+            ("lua", "-- note\nlocal function size()\n  return 42\nend\n", "end", &[Keyword]),
+            ("lua", "-- note\nlocal function size()\n  return 42\nend\n", "-- note", &[Comment]),
+            ("r", "# note\nsize <- function(x) {\n  return(42)\n}\n", "function", &[Keyword]),
+            ("r", "# note\nsize <- function(x) {\n  return(42)\n}\n", "size", &[Function]),
+            ("r", "# note\nsize <- function(x) {\n  return(42)\n}\n", "# note", &[Comment]),
+            ("sql", "-- note\nSELECT id FROM users WHERE name = 'hi';\n", "SELECT", &[Keyword]),
+            ("sql", "-- note\nSELECT id FROM users WHERE name = 'hi';\n", "'hi'", &[String]),
+            ("sql", "-- note\nSELECT id FROM users WHERE name = 'hi';\n", "-- note", &[Comment]),
         ];
         let mut failures = Vec::new();
         for (lang, src, token, expected) in cases {

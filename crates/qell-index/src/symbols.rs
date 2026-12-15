@@ -44,10 +44,12 @@ impl Extractor {
         // classes…) on top of JavaScript's, like its grammar's `inherits`.
         let ts_tags = format!("{}\n{}", tree_sitter_javascript::TAGS_QUERY, tree_sitter_typescript::TAGS_QUERY);
         let ts_locals = format!("{}\n{}", tree_sitter_javascript::LOCALS_QUERY, tree_sitter_typescript::LOCALS_QUERY);
-        let langs: [(&'static str, tree_sitter::Language, &str, &str); 7] = [
+        let cpp_tags = format!("{}\n{}", tree_sitter_c::TAGS_QUERY, tree_sitter_cpp::TAGS_QUERY);
+        let langs: Vec<(&'static str, tree_sitter::Language, &str, &str)> = vec![
             ("python", tree_sitter_python::LANGUAGE.into(), tree_sitter_python::TAGS_QUERY, ""),
             ("rust", tree_sitter_rust::LANGUAGE.into(), tree_sitter_rust::TAGS_QUERY, ""),
             ("c", tree_sitter_c::LANGUAGE.into(), tree_sitter_c::TAGS_QUERY, ""),
+            ("cpp", tree_sitter_cpp::LANGUAGE.into(), &cpp_tags, ""),
             ("go", tree_sitter_go::LANGUAGE.into(), tree_sitter_go::TAGS_QUERY, ""),
             (
                 "javascript",
@@ -57,6 +59,17 @@ impl Extractor {
             ),
             ("typescript", tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(), &ts_tags, &ts_locals),
             ("typescriptreact", tree_sitter_typescript::LANGUAGE_TSX.into(), &ts_tags, &ts_locals),
+            ("java", tree_sitter_java::LANGUAGE.into(), tree_sitter_java::TAGS_QUERY, ""),
+            ("csharp", tree_sitter_c_sharp::LANGUAGE.into(), include_str!("../queries/csharp-tags.scm"), ""),
+            ("kotlin", arborium_kotlin::language().into(), include_str!("../queries/kotlin-tags.scm"), ""),
+            ("php", tree_sitter_php::LANGUAGE_PHP.into(), tree_sitter_php::TAGS_QUERY, ""),
+            ("ruby", tree_sitter_ruby::LANGUAGE.into(), tree_sitter_ruby::TAGS_QUERY, ""),
+            ("swift", tree_sitter_swift::LANGUAGE.into(), tree_sitter_swift::TAGS_QUERY, ""),
+            ("dart", tree_sitter_dart::LANGUAGE.into(), tree_sitter_dart::TAGS_QUERY, ""),
+            ("scala", tree_sitter_scala::LANGUAGE.into(), include_str!("../queries/scala-tags.scm"), ""),
+            ("lua", tree_sitter_lua::LANGUAGE.into(), tree_sitter_lua::TAGS_QUERY, ""),
+            ("r", tree_sitter_r::LANGUAGE.into(), tree_sitter_r::TAGS_QUERY, ""),
+            ("sql", tree_sitter_sequel::LANGUAGE.into(), include_str!("../queries/sql-tags.scm"), ""),
         ];
         for (id, lang, tags, locals) in langs {
             match TagsConfiguration::new(lang, tags, locals) {
@@ -207,6 +220,44 @@ mod tests {
         assert!(names.contains(&("Mailer", "class")), "{names:?}");
         assert!(names.contains(&("send", "function")) || names.contains(&("send", "method")), "{names:?}");
         assert!(names.contains(&("main", "function")), "{names:?}");
+    }
+
+    #[test]
+    fn definitions_in_every_language() {
+        let mut ex = Extractor::new();
+        let cases: &[(&str, &str, &[&str])] = &[
+            ("cpp", "class Box { public: int size() { return 1; } };\nint area(int w) { return w; }\n", &["Box", "area"]),
+            ("java", "class Box { int size() { return 1; } }\n", &["Box", "size"]),
+            (
+                "csharp",
+                "namespace N { class Box { int Size() { return 1; } } interface IShape {} }\n",
+                &["Box", "Size", "IShape"],
+            ),
+            (
+                "kotlin",
+                "class Box { fun size(): Int { return 1 } }\nobject Registry\nfun top() {}\n",
+                &["Box", "size", "Registry", "top"],
+            ),
+            ("php", "<?php\nclass Box { function size() { return 1; } }\nfunction area() {}\n", &["Box", "size", "area"]),
+            ("ruby", "class Box\n  def size\n    1\n  end\nend\nmodule Shapes\nend\n", &["Box", "size", "Shapes"]),
+            ("swift", "class Box { func size() -> Int { return 1 } }\nfunc area() {}\n", &["Box", "size", "area"]),
+            ("dart", "class Box { int size() { return 1; } }\nvoid area() {}\n", &["Box", "area"]),
+            ("scala", "class Box { def size(): Int = 1 }\nobject Registry\ntrait Shape\n", &["Box", "size", "Registry", "Shape"]),
+            ("lua", "local function size()\n  return 1\nend\nfunction M.area() end\n", &["size"]),
+            ("r", "area <- function(w) {\n  w\n}\n", &["area"]),
+            ("sql", "CREATE TABLE users (id int);\nCREATE VIEW active AS SELECT 1;\n", &["users", "active"]),
+        ];
+        let mut failures = Vec::new();
+        for (lang, src, expected) in cases {
+            assert!(ex.supports(lang), "{lang} has no tags");
+            let names: Vec<String> = ex.extract(lang, src).into_iter().map(|s| s.name).collect();
+            for want in *expected {
+                if !names.iter().any(|n| n == want) {
+                    failures.push(format!("{lang}: {want} missing from {names:?}"));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "\n{}", failures.join("\n"));
     }
 
     #[test]
