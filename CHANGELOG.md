@@ -3,41 +3,7 @@
 All notable changes to Qell. Versions follow [Semantic Versioning](https://semver.org);
 0.x releases are previews, and things may still change between them.
 
-## [Unreleased]
-
-### Added
-
-- **The 20 most used languages**: C++, Java, C#, Kotlin, PHP, Ruby,
-  Swift, Dart, Scala, Lua, R and SQL join Python, JavaScript, TypeScript,
-  Go, Rust, C, shell and HTML/CSS. Each has its tree-sitter grammar
-  (colours, folding, brackets), its definitions read without a server
-  (Outline, go to definition, Go to Symbol), its language server (with
-  alternatives where there are several: `csharp-ls`/OmniSharp,
-  `kotlin-lsp`/`kotlin-language-server`, `intelephense`/`phpactor`,
-  `ruby-lsp`/`solargraph`), its project markers, and a formatter where one
-  reads stdin (`google-java-format`, `ktfmt`, `swift-format`, `scalafmt`,
-  `stylua`). Nothing is installed by Qell.
-- Grammars whose queries mark `@spell` (Swift's comments) and name
-  keywords `keyword.function`/`keyword.return` (`fun`, `func`, `def`,
-  `end`) are coloured right.
-
-### Fixed
-
-- **The bottom panel shrank when you opened Problems** (or Tests) with
-  little or nothing in it, and stayed small for the terminal after: it now
-  keeps the height you gave it.
-- **Files and folders sat on rows of different heights in the file tree**
-  (and in *Most used*): every row is now the same height.
-- **Saving did nothing for a file Qell had no formatter for** — a Python
-  file, an `.ini`, a file of an unknown type — with *Format on Save* on
-  (the default): the save waited for a formatting that never came. Such a
-  file is now saved as it is.
-- **Python**: highlighting, the outline and go to definition without a
-  server, and its language server — `pyright`, else `basedpyright`,
-  `pylsp` or `jedi-language-server`, whichever is installed. A language
-  can now list several servers, the first one installed is used.
-
-## [0.3.0] — 2026-12-09
+## [0.3.0] — 2026-12-15
 
 ### Added
 
@@ -53,6 +19,19 @@ All notable changes to Qell. Versions follow [Semantic Versioning](https://semve
   settings apply to all. *Close Window* (`Ctrl/⌘+Shift+W`) closes one,
   Quit closes them all, each asking about its unsaved files, and the
   windows come back at the next launch.
+- **The 20 most used languages**: C++, Java, C#, Kotlin, PHP, Ruby,
+  Swift, Dart, Scala, Lua, R and SQL join Python, JavaScript, TypeScript,
+  Go, Rust, C, shell and HTML/CSS. Each has its tree-sitter grammar
+  (colours, folding, brackets), its definitions read without a server
+  (Outline, go to definition, Go to Symbol), its language server (with
+  alternatives where there are several: `csharp-ls`/OmniSharp,
+  `kotlin-lsp`/`kotlin-language-server`, `intelephense`/`phpactor`,
+  `ruby-lsp`/`solargraph`), its project markers, and a formatter where one
+  reads stdin (`google-java-format`, `ktfmt`, `swift-format`, `scalafmt`,
+  `stylua`). Nothing is installed by Qell.
+- Grammars whose queries mark `@spell` (Swift's comments) and name
+  keywords `keyword.function`/`keyword.return` (`fun`, `func`, `def`,
+  `end`) are coloured right.
 
 ### Changed
 
@@ -69,6 +48,19 @@ All notable changes to Qell. Versions follow [Semantic Versioning](https://semve
   repositories: git's status went round them a few at a time. A command
   that ends in Qell's terminal now refreshes its repository's status, the
   tree and the search index at once.
+- **The bottom panel shrank when you opened Problems** (or Tests) with
+  little or nothing in it, and stayed small for the terminal after: it now
+  keeps the height you gave it.
+- **Files and folders sat on rows of different heights in the file tree**
+  (and in *Most used*): every row is now the same height.
+- **Saving did nothing for a file Qell had no formatter for** — a Python
+  file, an `.ini`, a file of an unknown type — with *Format on Save* on
+  (the default): the save waited for a formatting that never came. Such a
+  file is now saved as it is.
+- **Python**: highlighting, the outline and go to definition without a
+  server, and its language server — `pyright`, else `basedpyright`,
+  `pylsp` or `jedi-language-server`, whichever is installed. A language
+  can now list several servers, the first one installed is used.
 
 ## [0.2.3] — 2026-12-09
 
