@@ -15,7 +15,15 @@ fn px(app: &QellApp, size: f32) -> f32 {
 pub fn show_contents(app: &mut QellApp, ui: &mut egui::Ui) {
     let i = app.ensure_agent_session();
     let id = app.agents.sessions[i].id;
-    chat(app, ui, id, false);
+    // The panel is as wide as you make it: the chat draws in a child that
+    // doesn't tell the panel its size, so a wide diff line or command no
+    // longer widens it on its own, nor stops it from getting narrower.
+    // What doesn't fit is cut at the edge.
+    let rect = ui.available_rect_before_wrap();
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(*ui.layout()));
+    child.set_clip_rect(rect.intersect(ui.clip_rect()));
+    chat(app, &mut child, id, false);
+    ui.allocate_rect(rect, egui::Sense::hover());
 }
 
 /// The active tab, when it is a session: draws it and returns true.
