@@ -78,6 +78,28 @@ any), his humour — *Calm* puts a useful word before a joke, *Playful*
 loves puns and light teasing, *Balanced* is both — a free *Style* line,
 how often he may speak, and the LLM and model he talks through.
 
+## Fixing code
+
+He changes code only when you ask, and only once you agree:
+
+- **Fix this code** in his menu (right-click him) looks at the code around
+  the cursor and the problems reported in it.
+- A question that starts with **fix** says what to change: *fix the
+  rounding in Total*, *fix: handle an empty cart*.
+- After a save, or tests that fail, while the file has errors, his bubble
+  shows **Fix it?**.
+
+He proposes one small change, a few lines, and says what and why in his
+bubble. **Do it** and he flies to the line, the old lines light up and go,
+and he types the new ones. **No thanks** and he leaves it.
+
+- One undo (⌘Z) puts everything back as it was.
+- A key or a click while he works finishes the change at once.
+- If the code changed since he read it, he leaves it alone and says so.
+- Nothing is saved for you: the file shows as modified, as when you type.
+
+He uses the same LLM as for his remarks; without one he says what to set.
+
 ## Talking to him from the terminal
 
 In a terminal of Qell (zsh or bash), `cody` asks him a question; his

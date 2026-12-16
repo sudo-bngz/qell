@@ -16,6 +16,11 @@ All notable changes to Qell. Versions follow [Semantic Versioning](https://semve
   Qell, with anything piped in (`terraform plan | cody what changes?`).
   He reads what you pipe, the files you name and the code in front of
   you; his answer prints in the terminal and shows in his bubble.
+- **Cody fixes code**, when you ask: *Fix this code* in his menu, a
+  question that starts with "fix", or the *Fix it?* button he shows after
+  a save or a failed test run while the file has errors. He proposes the
+  change in his bubble; *Do it* and he flies to the line and types it.
+  One undo puts it back; a key or a click finishes it at once.
 
 ### Removed
 

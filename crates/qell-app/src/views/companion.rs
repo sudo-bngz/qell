@@ -181,9 +181,16 @@ pub fn show(app: &mut QellApp, ctx: &egui::Context) {
     // Never lost outside the window.
     pos.x = pos.x.clamp(screen.left(), (screen.right() - SIZE).max(screen.left()));
     pos.y = pos.y.clamp(screen.top(), (screen.bottom() - SIZE - 6.0).max(screen.top()));
+    // Off fixing code: by the cursor, on his way there or back.
+    let working = app.companion.fix.position(pos, app.completion.anchor, SIZE);
+    if let Some(p) = working {
+        pos = Pos2::new(p.x.clamp(screen.left(), screen.right() - SIZE), p.y.clamp(screen.top(), screen.bottom() - SIZE));
+        ctx.request_repaint();
+    }
+    app.companion.fix.drawn = Some(pos);
 
     let time = ctx.input(|i| i.time);
-    let lively = app.companion.thinking() || app.companion.mood_until.is_some();
+    let lively = app.companion.thinking() || app.companion.mood_until.is_some() || working.is_some();
     // A little bounce while something is going on; still otherwise.
     let bob = if lively { (time * 5.0).sin() as f32 * 2.0 } else { 0.0 };
     // A blink every few seconds.
@@ -197,6 +204,7 @@ pub fn show(app: &mut QellApp, ctx: &egui::Context) {
     }
 
     let mut ask = false;
+    let mut fix = false;
     let mut quiet = false;
     let mut dismiss = false;
     let resp = Area::new(app.wid("cody")).order(Order::Foreground).fixed_pos(pos).show(ctx, |ui| {
@@ -218,6 +226,10 @@ pub fn show(app: &mut QellApp, ctx: &egui::Context) {
                 ask = true;
                 ui.close();
             }
+            if ui.add_enabled(!app.companion.fix.busy(), egui::Button::new("Fix this code")).clicked() {
+                fix = true;
+                ui.close();
+            }
             let label = if app.config.companion.quiet { "Let Cody comment again" } else { "Quiet (speak only when asked)" };
             if ui.button(label).clicked() {
                 quiet = true;
@@ -232,7 +244,7 @@ pub fn show(app: &mut QellApp, ctx: &egui::Context) {
         resp.on_hover_cursor(egui::CursorIcon::Grab)
     });
     let resp = resp.inner;
-    if resp.dragged() {
+    if resp.dragged() && working.is_none() {
         app.companion.pos = Some(pos + resp.drag_delta());
     }
     if resp.drag_stopped() {
@@ -252,6 +264,7 @@ pub fn show(app: &mut QellApp, ctx: &egui::Context) {
     let has_bubble = app.companion.bubble.is_some() || app.companion.input.is_some() || thinking;
     let mut typing = false;
     let mut send: Option<String> = None;
+    let mut fix_answer: Option<bool> = None;
     if has_bubble {
         let width = 300.0_f32.min(screen.width() - SIZE - 40.0).max(160.0);
         let left_side = pos.x - screen.left() > width + 24.0;
@@ -275,6 +288,23 @@ pub fn show(app: &mut QellApp, ctx: &egui::Context) {
                                 egui::Label::new(RichText::new(&b.text).size(size).color(text)).wrap().sense(Sense::click()),
                             );
                             close = r.on_hover_text("Click to close").clicked();
+                            // A change to make, or one to offer.
+                            if app.companion.fix.proposal.is_some() {
+                                ui.add_space(6.0);
+                                ui.horizontal(|ui| {
+                                    if ui.button(RichText::new("Do it").size(size).strong()).clicked() {
+                                        fix_answer = Some(true);
+                                    }
+                                    if ui.button(RichText::new("No thanks").size(size)).clicked() {
+                                        fix_answer = Some(false);
+                                    }
+                                });
+                            } else if app.companion.fix.offer && !app.companion.fix.busy() {
+                                ui.add_space(6.0);
+                                if ui.button(RichText::new("Fix it?").size(size)).clicked() {
+                                    fix = true;
+                                }
+                            }
                         } else if thinking {
                             let dots = ".".repeat(1 + (time * 2.5) as usize % 3);
                             ui.label(RichText::new(format!("hmm{dots}")).size(size).color(dim));
@@ -313,14 +343,36 @@ pub fn show(app: &mut QellApp, ctx: &egui::Context) {
         if close {
             app.companion.bubble = None;
             app.companion.input = None;
+            app.companion.fix.proposal = None;
+            app.companion.fix.offer = false;
         }
     }
     app.companion.typing = typing && app.companion.input.is_some();
+    if app.companion.bubble.is_none() {
+        app.companion.fix.offer = false;
+    }
+    match fix_answer {
+        Some(true) => app.cody_do_fix(),
+        Some(false) => {
+            app.companion.fix.proposal = None;
+            app.companion.say(crate::companion::Mood::Happy, "Fine, I'll keep my paws off.");
+        }
+        None => {}
+    }
+    if fix {
+        app.cody_fix("");
+    }
     if let Some(q) = send {
         app.companion.input = None;
         app.companion.bubble = None;
         app.companion.typing = false;
-        app.companion_ask(&q);
+        // "fix …": a change, not an answer.
+        let lower = q.trim().to_lowercase();
+        if lower == "fix" || lower.starts_with("fix ") || lower.starts_with("corrige") {
+            app.cody_fix(&q);
+        } else {
+            app.companion_ask(&q);
+        }
     }
     if ask {
         app.companion.bubble = None;
