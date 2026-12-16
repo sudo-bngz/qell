@@ -32,7 +32,6 @@ reported and left alone.
 | `outline` | `true` | The Outline section under the file tree |
 | `sticky_scroll` | `true` | Keep the lines opening the current blocks at the top |
 | `inlay_hints` | `true` | Show the language server's inlay hints |
-| `inline_problems` | `true` | Write an error's message after the end of its line |
 
 ## Window and files
 

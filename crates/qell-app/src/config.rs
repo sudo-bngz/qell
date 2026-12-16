@@ -103,8 +103,6 @@ pub struct Config {
     pub tree_changed: bool,
     /// Show each repository's current branch beside its folder.
     pub tree_branches: bool,
-    /// Write the message of a line's error or warning after its end.
-    pub inline_problems: bool,
     /// Write a memory report and warn when Qell uses more than this many
     /// MB (0: never).
     pub memory_warning_mb: u64,
@@ -237,7 +235,6 @@ impl Default for Config {
             tree_sort: TreeSort::Name,
             tree_changed: false,
             tree_branches: true,
-            inline_problems: true,
             memory_warning_mb: 2048,
             show_sidebar: true,
             show_terminal: true,
