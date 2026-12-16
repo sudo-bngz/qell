@@ -47,7 +47,10 @@ fn def(key: &str, section: &'static str, title: &str, desc: &str) -> Def {
     Def { key: key.into(), section, title: title.into(), desc: desc.into() }
 }
 
-const SECTIONS: &[&str] = &["Editor", "Appearance", "Layout", "Terminal", "Files", "Language Servers"];
+const SECTIONS: &[&str] = &["Editor", "Appearance", "Layout", "Terminal", "Files", "Cody", "Language Servers"];
+
+/// Languages offered for Cody; any other can be typed.
+const CODY_LANGUAGES: &[&str] = &["English", "Français", "Español", "Deutsch", "Italiano", "Português", "日本語"];
 
 fn defs() -> Vec<Def> {
     let mut v = vec![
@@ -154,6 +157,20 @@ fn defs() -> Vec<Def> {
             "What the AWS view runs to read your account, e.g. aws or /opt/homebrew/bin/aws.",
         ),
         def("tree_hidden", "Files", "Hidden in File Tree", "Comma-separated names the file tree doesn't show."),
+        def("companion.enabled", "Cody", "Cody", "The little companion who floats over the editor, remarks now and then and answers your questions."),
+        def("companion.language", "Cody", "Language", "The language he speaks. Pick one or type any other."),
+        def("companion.humor", "Cody", "Humour", "Calm: a useful word before a joke. Balanced: both. Playful: puns and light teasing."),
+        def("companion.style", "Cody", "Style", "Anything else about how he talks, in your words: \"blunt\", \"tutoie-moi\", \"a pirate\"…"),
+        def("companion.every_minutes", "Cody", "Remarks At Most Every", "Minutes between two remarks he makes on his own."),
+        def("companion.quiet", "Cody", "Quiet", "He speaks only when asked; his face still reacts."),
+        def("companion.commands", "Cody", "Terminal Commands", "He may remark on the commands you run in Qell's terminal."),
+        def(
+            "companion.command",
+            "Cody",
+            "LLM Command",
+            "The command he talks through: the prompt on its stdin, the answer on its stdout, e.g. claude -p --model haiku. Empty: the daily log's.",
+        ),
+        def("companion.model", "Cody", "Model", "The model when he uses the daily log's API key, e.g. claude-haiku-5-5. Empty: the daily log's."),
         def(
             "ignore",
             "Files",
@@ -214,6 +231,15 @@ fn is_modified(key: &str, c: &Config) -> bool {
         "aws" => c.aws != d.aws,
         "terminal_font_size" => c.terminal_font_size != d.terminal_font_size,
         "tree_hidden" => c.tree_hidden != d.tree_hidden,
+        "companion.enabled" => c.companion.enabled != d.companion.enabled,
+        "companion.language" => c.companion.language != d.companion.language,
+        "companion.humor" => c.companion.humor != d.companion.humor,
+        "companion.style" => c.companion.style != d.companion.style,
+        "companion.every_minutes" => c.companion.every_minutes != d.companion.every_minutes,
+        "companion.quiet" => c.companion.quiet != d.companion.quiet,
+        "companion.commands" => c.companion.commands != d.companion.commands,
+        "companion.command" => c.companion.command != d.companion.command,
+        "companion.model" => c.companion.model != d.companion.model,
         "ignore" => c.ignore != d.ignore,
         k => k.strip_prefix("lsp.").is_some_and(|lang| c.lsp.contains_key(lang)),
     }
@@ -250,6 +276,15 @@ fn reset(key: &str, c: &mut Config) {
         "aws" => c.aws = d.aws,
         "terminal_font_size" => c.terminal_font_size = d.terminal_font_size,
         "tree_hidden" => c.tree_hidden = d.tree_hidden,
+        "companion.enabled" => c.companion.enabled = d.companion.enabled,
+        "companion.language" => c.companion.language = d.companion.language,
+        "companion.humor" => c.companion.humor = d.companion.humor,
+        "companion.style" => c.companion.style = d.companion.style,
+        "companion.every_minutes" => c.companion.every_minutes = d.companion.every_minutes,
+        "companion.quiet" => c.companion.quiet = d.companion.quiet,
+        "companion.commands" => c.companion.commands = d.companion.commands,
+        "companion.command" => c.companion.command = d.companion.command,
+        "companion.model" => c.companion.model = d.companion.model,
         "ignore" => c.ignore = d.ignore,
         k => {
             if let Some(lang) = k.strip_prefix("lsp.") {
@@ -395,6 +430,54 @@ fn control(ui: &mut egui::Ui, key: &str, c: &mut Config, drafts: &mut HashMap<St
         "kubectl" => {
             if let Some(v) = text_field(ui, drafts, key, &c.kubectl, "kubectl") {
                 c.kubectl = v;
+            }
+        }
+        "companion.enabled" => {
+            ui.checkbox(&mut c.companion.enabled, "Enabled");
+        }
+        "companion.language" => {
+            ui.horizontal(|ui| {
+                egui::ComboBox::from_id_salt("cody-language").selected_text("Pick").width(70.0).show_ui(ui, |ui| {
+                    for l in CODY_LANGUAGES {
+                        if ui.selectable_label(c.companion.language == *l, *l).clicked() {
+                            c.companion.language = (*l).to_string();
+                        }
+                    }
+                });
+                if let Some(v) = text_field(ui, drafts, key, &c.companion.language, "English") {
+                    c.companion.language = v;
+                }
+            });
+        }
+        "companion.humor" => {
+            egui::ComboBox::from_id_salt("cody-humor").selected_text(c.companion.humor.label()).show_ui(ui, |ui| {
+                for h in crate::companion::Humor::ALL {
+                    ui.selectable_value(&mut c.companion.humor, h, h.label());
+                }
+            });
+        }
+        "companion.style" => {
+            if let Some(v) = text_field(ui, drafts, key, &c.companion.style, "his own way") {
+                c.companion.style = v;
+            }
+        }
+        "companion.every_minutes" => {
+            ui.add(egui::Slider::new(&mut c.companion.every_minutes, 1..=60).suffix(" min"));
+        }
+        "companion.quiet" => {
+            ui.checkbox(&mut c.companion.quiet, "Only when asked");
+        }
+        "companion.commands" => {
+            ui.checkbox(&mut c.companion.commands, "Enabled");
+        }
+        "companion.command" => {
+            if let Some(v) = text_field(ui, drafts, key, &c.companion.command, "the daily log's") {
+                c.companion.command = v;
+            }
+        }
+        "companion.model" => {
+            if let Some(v) = text_field(ui, drafts, key, &c.companion.model, "the daily log's") {
+                c.companion.model = v;
             }
         }
         "tree_hidden" => {
@@ -574,6 +657,15 @@ mod tests {
                 "aws" => c.aws = "/opt/homebrew/bin/aws".into(),
                 "terminal_font_size" => c.terminal_font_size = 12.0,
                 "tree_hidden" => c.tree_hidden.clear(),
+                "companion.enabled" => c.companion.enabled = true,
+                "companion.language" => c.companion.language = "Français".into(),
+                "companion.humor" => c.companion.humor = crate::companion::Humor::Playful,
+                "companion.style" => c.companion.style = "blunt".into(),
+                "companion.every_minutes" => c.companion.every_minutes = 15,
+                "companion.quiet" => c.companion.quiet = true,
+                "companion.commands" => c.companion.commands = false,
+                "companion.command" => c.companion.command = "claude -p".into(),
+                "companion.model" => c.companion.model = "claude-haiku-5-5".into(),
                 "ignore" => c.ignore.clear(),
                 k => {
                     let lang = k.strip_prefix("lsp.").expect("unknown setting key");
