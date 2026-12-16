@@ -270,6 +270,105 @@ pub fn remark_prompt(what: &Happening, code: Option<&Code>, voice: &Voice) -> St
     )
 }
 
+/// A question typed in the terminal: `cody <question>`, maybe with
+/// something piped in.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct TerminalAsk {
+    /// The terminal's folder.
+    pub dir: PathBuf,
+    pub question: String,
+    /// What was piped into `cody` (a plan, a log, an error…).
+    pub input: String,
+    /// Files the question names, as (path shown, first lines).
+    pub files: Vec<(String, String)>,
+}
+
+/// Write an answer where the waiting `cody` finds it, whole or not at all.
+fn write_answer(path: &Path, text: &str) {
+    let tmp = path.with_extension("answer-tmp");
+    let mut text = text.trim_end().to_string();
+    text.push('\n');
+    if std::fs::write(&tmp, text).is_ok() {
+        let _ = std::fs::rename(&tmp, path);
+    }
+}
+
+/// Read `<id>.ask` (the folder, then the question) and `<id>.input`.
+pub fn read_terminal_ask(ask: &Path) -> Option<TerminalAsk> {
+    let text = std::fs::read_to_string(ask).ok()?;
+    let (dir, question) = text.split_once('\n').unwrap_or((text.as_str(), ""));
+    let dir = PathBuf::from(dir.trim());
+    let input_path = ask.with_extension("input");
+    let input = std::fs::read(&input_path).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
+    let files = named_files(&dir, question);
+    Some(TerminalAsk { dir, question: question.trim().to_string(), input, files })
+}
+
+/// Files a question names (`cody what does api/cart.go do?`), relative to
+/// the terminal's folder: up to three, their first 300 lines, none private.
+pub fn named_files(dir: &Path, question: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for word in question.split_whitespace() {
+        let word = word.trim_matches(|c: char| matches!(c, '?' | '!' | ',' | ';' | ':' | '"' | '\'' | '`' | '(' | ')'));
+        if word.is_empty() || out.len() == 3 {
+            continue;
+        }
+        let path = if Path::new(word).is_absolute() { PathBuf::from(word) } else { dir.join(word) };
+        if !path.is_file() || is_private(&path) || out.iter().any(|(w, _): &(String, String)| w == word) {
+            continue;
+        }
+        let Ok(bytes) = std::fs::read(&path) else { continue };
+        if bytes.len() > 2_000_000 || bytes.contains(&0) {
+            continue;
+        }
+        let text: Vec<&str> = std::str::from_utf8(&bytes).unwrap_or("").lines().take(300).collect();
+        out.push((word.to_string(), text.join("\n")));
+    }
+    out
+}
+
+/// The prompt for a question from the terminal: longer answers than his
+/// bubble's, since the terminal shows them whole.
+pub fn terminal_prompt(ask: &TerminalAsk, code: Option<&Code>, voice: &Voice) -> String {
+    let q = if ask.question.is_empty() { "What do you make of this?" } else { ask.question.as_str() };
+    let mut context = format!("\n\nThey asked from a terminal, in {}.", ask.dir.display());
+    if !ask.input.trim().is_empty() {
+        let input: String = ask.input.chars().take(30_000).collect();
+        context.push_str(&format!("\n\nWhat they piped to you:\n```\n{}\n```", input.trim_end()));
+    }
+    for (name, text) in &ask.files {
+        context.push_str(&format!("\n\nThe file {name}:\n```\n{text}\n```"));
+    }
+    context.push_str(&code_block(code));
+    format!(
+        "{}\nStart your reply with `<mood>:` where <mood> is one of happy, proud, worried, surprised, thinking, cheeky, sleepy; \
+         then answer. Plain text for a terminal: no Markdown headings or bold, short lines; a command or a bit of code on a line of its own is fine.\n\n\
+         The user asks you: {q}\nAnswer helpfully in your own voice, in at most 150 words.{context}",
+        voice.persona()
+    )
+}
+
+/// A reply of several lines: its mood, and the text without it.
+pub fn parse_long_reply(reply: &str) -> (Mood, String) {
+    let reply = reply.trim();
+    let (first, rest) = reply.split_once('\n').unwrap_or((reply, ""));
+    let (mood, first) = match first.split_once(':') {
+        Some((m, after)) => match Mood::parse(m.trim_matches(['`', '*', '<', '>', ' '])) {
+            Some(mood) => (mood, after.trim()),
+            None => (Mood::Happy, first),
+        },
+        None => (Mood::Happy, first),
+    };
+    let text = if rest.is_empty() {
+        first.to_string()
+    } else if first.is_empty() {
+        rest.trim().to_string()
+    } else {
+        format!("{first}\n{rest}")
+    };
+    (mood, text)
+}
+
 /// The prompt for a question the user typed (empty: "what do you think?").
 pub fn ask_prompt(question: &str, code: Option<&Code>, voice: &Voice) -> String {
     let q = if question.trim().is_empty() { "What do you think of this code?" } else { question.trim() };
@@ -334,6 +433,10 @@ pub struct Companion {
     /// it was last looked at.
     commands_seen: Option<u64>,
     commands_at: Option<Instant>,
+    /// Questions from the terminal (`cody …`) being answered, each with
+    /// the file its answer goes to; and when the folder was last looked at.
+    terminal_asks: Vec<(PathBuf, Receiver<Result<String, String>>)>,
+    asks_at: Option<Instant>,
     /// The last key or click, for falling asleep.
     pub active_at: Option<Instant>,
     loaded: bool,
@@ -444,6 +547,89 @@ impl crate::app::QellApp {
         self.companion.mood = Mood::Thinking;
         self.companion.mood_until = None;
         true
+    }
+
+    /// Questions typed in the terminal (`cody …`, a shell function of
+    /// Qell's terminals): claimed (renamed, so one window answers each),
+    /// sent with what they show him, and answered in the terminal — and in
+    /// his bubble when he's out. Looked for twice a second; old leftovers
+    /// (a question abandoned with Ctrl+C) are swept.
+    pub fn poll_terminal_asks(&mut self) {
+        // Answers that came.
+        let mut done = Vec::new();
+        for (i, (answer, rx)) in self.companion.terminal_asks.iter().enumerate() {
+            match rx.try_recv() {
+                Ok(result) => done.push((i, answer.clone(), Some(result))),
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => done.push((i, answer.clone(), None)),
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            }
+        }
+        for (i, answer, result) in done.into_iter().rev() {
+            self.companion.terminal_asks.remove(i);
+            let text = match result {
+                Some(Ok(reply)) => {
+                    let (mood, text) = parse_long_reply(&reply);
+                    if self.config.companion.enabled {
+                        let short: String = text.chars().take(400).collect();
+                        let short = if short.len() < text.len() { format!("{short}…") } else { short };
+                        self.companion.say(mood, short);
+                    }
+                    text
+                }
+                Some(Err(e)) => format!("cody: {e}"),
+                None => "cody: no answer".into(),
+            };
+            write_answer(&answer, &text);
+        }
+
+        let now = Instant::now();
+        if self.companion.asks_at.is_some_and(|t| now.duration_since(t) < Duration::from_millis(500)) {
+            return;
+        }
+        self.companion.asks_at = Some(now);
+        let dir = crate::activity::cody_dir();
+        let Ok(entries) = std::fs::read_dir(&dir) else { return };
+        for e in entries.flatten() {
+            let path = e.path();
+            let ext = path.extension().and_then(|x| x.to_str()).unwrap_or("");
+            if ext != "ask" {
+                // Left behind: a question abandoned, an answer never read.
+                let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
+                if old.is_some_and(|age| age > Duration::from_secs(600)) {
+                    let _ = std::fs::remove_file(&path);
+                }
+                continue;
+            }
+            // Ours alone: another window may be looking too.
+            let claimed = path.with_extension("asked");
+            if std::fs::rename(&path, &claimed).is_err() {
+                continue;
+            }
+            let Some(ask) = read_terminal_ask(&claimed) else { continue };
+            let answer = path.with_extension("answer");
+            let Some(llm) = self.companion_llm() else {
+                write_answer(
+                    &answer,
+                    "cody: I have no LLM to think with. Set one in Settings → Cody (LLM Command), e.g. claude -p or ollama run llama3.1.",
+                );
+                continue;
+            };
+            let prompt = terminal_prompt(&ask, self.companion_code().as_ref(), &Voice::of(&self.config.companion));
+            let (tx, rx) = std::sync::mpsc::channel();
+            let ctx = self.egui_ctx.clone();
+            std::thread::spawn(move || {
+                let result = match llm {
+                    Ok(command) => crate::journal::run_command(&command, &prompt),
+                    Err((key, model)) => crate::journal::run_api(&key, &model, &prompt),
+                };
+                let _ = tx.send(result);
+                ctx.request_repaint();
+            });
+            self.companion.terminal_asks.push((answer, rx));
+            if self.config.companion.enabled {
+                self.companion.feel(Mood::Thinking, 60);
+            }
+        }
     }
 
     /// Ask Cody a question (empty: about the code in front of you).
@@ -696,6 +882,38 @@ mod tests {
         // A failed command outranks a commit; a fine one doesn't.
         assert!(ran(1, 3).weight() > Happening::Committed("x".into()).weight());
         assert!(ran(0, 3).weight() < Happening::Committed("x".into()).weight());
+    }
+
+    #[test]
+    fn a_question_from_the_terminal() {
+        let dir = std::env::temp_dir().join(format!("qell-cody-ask-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("api")).unwrap();
+        std::fs::write(dir.join("api/cart.go"), "package api\nfunc Total() int { return 0 }\n").unwrap();
+        std::fs::write(dir.join(".env"), "TOKEN=x").unwrap();
+        let ask = dir.join("1.2.ask");
+        std::fs::write(&ask, format!("{}\nwhy is Total zero in api/cart.go? and .env?", dir.display())).unwrap();
+        std::fs::write(dir.join("1.2.input"), "--- FAIL: TestTotal").unwrap();
+        let a = read_terminal_ask(&ask).unwrap();
+        assert_eq!(a.dir, dir);
+        assert_eq!(a.question, "why is Total zero in api/cart.go? and .env?");
+        assert_eq!(a.input, "--- FAIL: TestTotal");
+        // The file it names is read; a private one isn't.
+        assert_eq!(a.files.len(), 1, "{:?}", a.files);
+        assert_eq!(a.files[0].0, "api/cart.go");
+        let p = terminal_prompt(&a, None, &Voice::speaking("Français"));
+        assert!(p.contains("--- FAIL: TestTotal") && p.contains("func Total()") && p.contains("Answer in Français"), "{p}");
+        assert!(!p.contains("TOKEN=x"));
+        // The answer is written whole, where the shell waits for it.
+        write_answer(&ask.with_extension("answer"), "hi");
+        assert_eq!(std::fs::read_to_string(dir.join("1.2.answer")).unwrap(), "hi\n");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn long_replies_keep_their_lines() {
+        assert_eq!(parse_long_reply("cheeky: Try this:\ngo test ./...\n"), (Mood::Cheeky, "Try this:\ngo test ./...".into()));
+        assert_eq!(parse_long_reply("worried:\nIt fails because…"), (Mood::Worried, "It fails because…".into()));
+        assert_eq!(parse_long_reply("No mood here"), (Mood::Happy, "No mood here".into()));
     }
 
     #[test]

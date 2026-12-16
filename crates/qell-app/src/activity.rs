@@ -234,6 +234,41 @@ pub fn mask_secrets(line: &str) -> String {
 
 // ---- shell integration -------------------------------------------------
 
+/// Where `cody` (the shell function) leaves questions for Cody, and finds
+/// his answers: `<id>.ask` (the folder, then the question), `<id>.input`
+/// (what was piped in), `<id>.answer`.
+pub fn cody_dir() -> PathBuf {
+    dir().join("cody")
+}
+
+/// `cody why does this fail?`, `terraform plan | cody what changes?`: a
+/// question for Cody from a terminal of Qell. Qell answers in the
+/// terminal (and in his bubble). Shared by zsh and bash.
+const CODY_FUNCTION: &str = r#"
+# Qell: talk to Cody. `cody <question>`; pipe something in to show him.
+cody() {
+  if [ -z "$QELL_CODY_DIR" ]; then echo "cody: only in a terminal of Qell" >&2; return 1; fi
+  if [ $# -eq 0 ] && [ -t 0 ]; then echo "usage: cody <question>   (or: <command> | cody <question>)" >&2; return 2; fi
+  mkdir -p "$QELL_CODY_DIR" || return 1
+  local f="$QELL_CODY_DIR/$$.$RANDOM$RANDOM" n=0
+  if [ ! -t 0 ]; then head -c 40000 > "$f.input"; fi
+  { printf '%s\n' "$PWD"; printf '%s' "$*"; } > "$f.tmp" && mv "$f.tmp" "$f.ask"
+  printf '\033[2m(Cody is thinking…)\033[0m' >&2
+  while [ ! -f "$f.answer" ]; do
+    sleep 0.2
+    n=$((n + 1))
+    if [ $n -ge 900 ]; then printf '\r\033[K' >&2; echo "cody: no answer after 3 minutes" >&2; rm -f "$f.ask" "$f.asked" "$f.input"; return 1; fi
+  done
+  printf '\r\033[K' >&2
+  cat "$f.answer"
+  rm -f "$f.asked" "$f.input" "$f.answer"
+}
+"#;
+
+/// A question ends with `?`, which zsh would take for a pattern ("no
+/// matches found"): its words reach `cody` as typed.
+const ZSH_CODY_NOGLOB: &str = "alias cody='noglob cody'\n";
+
 const ZSH_HOOK: &str = r#"
 # Qell: note each command (folder, exit status, duration) for the daily
 # log in QELL_COMMAND_LOG. A command starting with a space isn't kept.
@@ -290,7 +325,7 @@ fn zsh_files() -> [(&'static str, String); 4] {
         (
             ".zshrc",
             format!(
-                "{ZSH_HISTFILE}ZDOTDIR=\"${{QELL_USER_ZDOTDIR:-$HOME}}\"\n[[ -f \"$ZDOTDIR/.zshrc\" ]] && source \"$ZDOTDIR/.zshrc\"\n{ZSH_HOOK}"
+                "{ZSH_HISTFILE}ZDOTDIR=\"${{QELL_USER_ZDOTDIR:-$HOME}}\"\n[[ -f \"$ZDOTDIR/.zshrc\" ]] && source \"$ZDOTDIR/.zshrc\"\n{ZSH_HOOK}{CODY_FUNCTION}{ZSH_CODY_NOGLOB}"
             ),
         ),
         // Read after .zshrc for login shells; ZDOTDIR is the user's again.
@@ -312,7 +347,10 @@ pub fn integrate(shell: &str) -> Option<(Argv, Vec<(String, String)>)> {
     };
     let name = Path::new(&program).file_name()?.to_string_lossy().into_owned();
     let base = dir().join("shell");
-    let mut env = vec![("QELL_COMMAND_LOG".to_string(), commands_path().to_string_lossy().into_owned())];
+    let mut env = vec![
+        ("QELL_COMMAND_LOG".to_string(), commands_path().to_string_lossy().into_owned()),
+        ("QELL_CODY_DIR".to_string(), cody_dir().to_string_lossy().into_owned()),
+    ];
     private_files();
     match name.as_str() {
         "zsh" => {
@@ -331,7 +369,7 @@ pub fn integrate(shell: &str) -> Option<(Argv, Vec<(String, String)>)> {
         "bash" if !args.iter().any(|a| a == "-l" || a == "--login") => {
             std::fs::create_dir_all(&base).ok()?;
             let rc = base.join("bashrc");
-            let text = format!("[[ -f ~/.bashrc ]] && source ~/.bashrc\n{BASH_HOOK}");
+            let text = format!("[[ -f ~/.bashrc ]] && source ~/.bashrc\n{BASH_HOOK}{CODY_FUNCTION}");
             std::fs::write(&rc, text).ok()?;
             args.insert(0, "--rcfile".into());
             args.insert(1, rc.to_string_lossy().into_owned());

@@ -78,5 +78,25 @@ any), his humour — *Calm* puts a useful word before a joke, *Playful*
 loves puns and light teasing, *Balanced* is both — a free *Style* line,
 how often he may speak, and the LLM and model he talks through.
 
+## Talking to him from the terminal
+
+In a terminal of Qell (zsh or bash), `cody` asks him a question; his
+answer prints right there, and shows in his bubble too:
+
+```sh
+cody how do I run only the cart tests?
+cody what does api/cart.go do?          # files you name are read (first 300 lines)
+terraform plan | cody what will this change?
+go test ./... 2>&1 | cody why does TestTotal fail?
+```
+
+He sees what you pipe in (up to 40 KB), the files the question names
+(never `.env`, keys or `.tfvars`), and the code in front of you in the
+editor. His answers there can be longer than in his bubble — up to about
+150 words, a command on a line of its own. The question waits up to three
+minutes; Ctrl+C gives up. It needs the daily log's shell integration (on by
+default), which defines `cody` in the shells Qell starts, and an LLM (the
+same as his remarks). Questions to Cody are not counted in your daily log.
+
 With no LLM configured, Cody still makes faces, and tells you how to give
 him one when you ask him something.
