@@ -102,7 +102,7 @@ impl Voice {
     }
 
     /// Who he is and how he speaks, to start a prompt with.
-    fn persona(&self) -> String {
+    pub(crate) fn persona(&self) -> String {
         let who = "You are Cody, a small round kawaii companion who floats in a corner of Qell, a code editor, \
 and you know programming well.";
         let how = match self.humor {
@@ -436,6 +436,8 @@ pub struct Companion {
     /// Questions from the terminal (`cody …`) being answered, each with
     /// the file its answer goes to; and when the folder was last looked at.
     terminal_asks: Vec<(PathBuf, Receiver<Result<String, String>>)>,
+    /// A change he proposes, and doing it (see `codyfix`).
+    pub fix: crate::codyfix::FixState,
     asks_at: Option<Instant>,
     /// The last key or click, for falling asleep.
     pub active_at: Option<Instant>,
@@ -448,7 +450,7 @@ impl Companion {
     }
 
     pub fn thinking(&self) -> bool {
-        self.pending.is_some()
+        self.pending.is_some() || self.fix.thinking()
     }
 
     pub fn feel(&mut self, mood: Mood, secs: u64) {
@@ -495,7 +497,7 @@ fn pos_file() -> PathBuf {
 
 impl crate::app::QellApp {
     /// The LLM Cody talks through: (command) or (api key, model).
-    fn companion_llm(&self) -> Option<Result<String, (String, String)>> {
+    pub(crate) fn companion_llm(&self) -> Option<Result<String, (String, String)>> {
         let own = self.config.companion.command.trim();
         if !own.is_empty() {
             return Some(Ok(own.to_string()));
@@ -768,6 +770,11 @@ impl crate::app::QellApp {
                 let worth = !matches!(top, Happening::Saved(_)) || code.is_some();
                 if worth && self.companion_send(remark_prompt(top, code.as_ref(), &Voice::of(&self.config.companion))) {
                     self.companion.last_spoke = Some(now);
+                    // The file has errors: his bubble offers to fix them.
+                    let errors = self.docs.get(self.active).is_some_and(|d| {
+                        d.diagnostics.iter().any(|x| x.severity == Some(qell_lsp::lsp_types::DiagnosticSeverity::ERROR))
+                    });
+                    self.companion.fix.offer = errors && matches!(top, Happening::Saved(_) | Happening::Tests { ok: false, .. });
                 }
             }
         }

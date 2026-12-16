@@ -9,6 +9,7 @@ mod activity;
 mod agent;
 mod app;
 mod appicon;
+mod codyfix;
 mod commands;
 mod companion;
 mod config;
