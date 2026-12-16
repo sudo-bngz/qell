@@ -26,6 +26,12 @@ All notable changes to Qell. Versions follow [Semantic Versioning](https://semve
   `inline_problems` setting is gone (an old value in `config.toml` is
   ignored).
 
+### Fixed
+
+- The agent panel no longer widens on its own as the chat fills up, and
+  can always be made narrower again: it is as wide as you make it, and a
+  line too long for it is cut at the edge.
+
 ## [0.3.0] — 2026-12-15
 
 ### Added
