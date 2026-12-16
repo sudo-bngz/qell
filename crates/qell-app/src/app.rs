@@ -3990,6 +3990,7 @@ impl QellApp {
         self.poll_agents();
         self.poll_terminal_commands();
         self.poll_companion(ctx);
+        self.poll_terminal_asks();
         self.check_memory();
         if let Some(report) = self.pending_report.take() {
             self.open_file(report);

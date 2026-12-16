@@ -12,6 +12,10 @@ All notable changes to Qell. Versions follow [Semantic Versioning](https://semve
   free *Style* line ("blunt", "tutoie-moi"…), how often he speaks, and
   the LLM command and model he talks through (`[companion] humor`,
   `style`, `model`).
+- **Talk to Cody from the terminal**: `cody <question>` in a terminal of
+  Qell, with anything piped in (`terraform plan | cody what changes?`).
+  He reads what you pipe, the files you name and the code in front of
+  you; his answer prints in the terminal and shows in his bubble.
 
 ### Removed
 

@@ -120,6 +120,14 @@ fn clock(t: i64, offset: i64) -> String {
 
 pub(crate) fn trivial(line: &str) -> bool {
     let l = line.trim();
+    // A question for Cody, piped or not: a conversation, not work done
+    // (and he answered it already).
+    if l == "cody"
+        || l.starts_with("cody ")
+        || l.split('|').skip(1).any(|part| part.trim() == "cody" || part.trim_start().starts_with("cody "))
+    {
+        return true;
+    }
     TRIVIAL.iter().any(|t| {
         l == *t
             || l.starts_with(&format!("{t} "))
@@ -562,6 +570,15 @@ impl QellApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn questions_to_cody_are_not_work() {
+        assert!(trivial("cody why?"));
+        assert!(trivial("git log --oneline | cody what changed"));
+        assert!(trivial("terraform plan 2>&1 | head -50 | cody"));
+        assert!(!trivial("git commit -m cody"));
+        assert!(!trivial("codyfmt main.go"));
+    }
 
     #[test]
     fn days_and_times() {
