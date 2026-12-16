@@ -66,9 +66,17 @@ enabled = true              # show Cody
 quiet = false               # true: he speaks only when asked
 every_minutes = 5           # at most one unprompted remark in this long
 command = "ollama run llama3.1"   # or "claude -p"; empty: the daily log's
-language = "English"        # the language he speaks
+model = ""                  # with the daily log's API key: the model; empty: the daily log's
+language = "English"        # the language he speaks: "Français", "Español"… any
+humor = "balanced"          # "calm", "balanced" or "playful"
+style = ""                  # anything else, in your words: "blunt", "tutoie-moi"…
 commands = true             # he may remark on the commands you run in the terminal
 ```
+
+All of it is in **Settings → Cody** too: his language (pick one or type
+any), his humour — *Calm* puts a useful word before a joke, *Playful*
+loves puns and light teasing, *Balanced* is both — a free *Style* line,
+how often he may speak, and the LLM and model he talks through.
 
 With no LLM configured, Cody still makes faces, and tells you how to give
 him one when you ask him something.

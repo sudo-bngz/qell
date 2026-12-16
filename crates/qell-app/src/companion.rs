@@ -26,8 +26,16 @@ pub struct CompanionConfig {
     /// The LLM command Cody talks through (prompt on stdin, answer on
     /// stdout). Empty: the daily log's (`[journal] command`, else its API key).
     pub command: String,
-    /// The language Cody speaks.
+    /// The language Cody speaks (English, French, …).
     pub language: String,
+    /// How much he jokes: calm, balanced or playful.
+    pub humor: Humor,
+    /// Anything else about how he talks, in your words ("blunt",
+    /// "a pirate"…). Empty: his own way.
+    pub style: String,
+    /// The model, when he talks through the daily log's API key (empty:
+    /// the daily log's). A `command` names its own (`claude -p --model haiku`).
+    pub model: String,
     /// He may remark on the commands you run in Qell's terminals (needs
     /// the daily log's shell integration).
     pub commands: bool,
@@ -41,8 +49,71 @@ impl Default for CompanionConfig {
             every_minutes: 5,
             command: String::new(),
             language: "English".into(),
+            humor: Humor::Balanced,
+            style: String::new(),
+            model: String::new(),
             commands: true,
         }
+    }
+}
+
+/// How much Cody jokes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Humor {
+    /// Gentle and understated: a useful word before a joke.
+    Calm,
+    /// Advice and humour in balance (as he always was).
+    #[default]
+    Balanced,
+    /// Playful and mischievous: puns, light teasing.
+    Playful,
+}
+
+impl Humor {
+    pub const ALL: [Humor; 3] = [Humor::Calm, Humor::Balanced, Humor::Playful];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Humor::Calm => "Calm",
+            Humor::Balanced => "Balanced",
+            Humor::Playful => "Playful",
+        }
+    }
+}
+
+/// How Cody talks: the part of every prompt that is his personality.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Voice {
+    pub language: String,
+    pub humor: Humor,
+    pub style: String,
+}
+
+impl Voice {
+    pub fn of(c: &CompanionConfig) -> Self {
+        Self { language: c.language.clone(), humor: c.humor, style: c.style.clone() }
+    }
+
+    /// His usual voice, in `language`.
+    #[cfg(test)]
+    pub fn speaking(language: &str) -> Self {
+        Self { language: language.into(), humor: Humor::Balanced, style: String::new() }
+    }
+
+    /// Who he is and how he speaks, to start a prompt with.
+    fn persona(&self) -> String {
+        let who = "You are Cody, a small round kawaii companion who floats in a corner of Qell, a code editor, \
+and you know programming well.";
+        let how = match self.humor {
+            Humor::Calm => "You are calm and kind, with a gentle, understated humour: a useful word comes before a joke.",
+            Humor::Balanced => "You are warm, playful and a little cheeky, never mean.",
+            Humor::Playful => "You are playful and mischievous: you love puns and light teasing, never mean.",
+        };
+        let language = if self.language.trim().is_empty() { "English" } else { self.language.trim() };
+        let style = self.style.trim();
+        let style = if style.is_empty() { String::new() } else { format!(" How you talk: {style}.") };
+        format!("{who} {how}{style} Answer in {language}.")
     }
 }
 
@@ -148,9 +219,6 @@ pub fn is_private(path: &Path) -> bool {
         || [".pem", ".key", ".p12", ".pfx", ".tfvars", ".tfstate", ".kubeconfig"].iter().any(|e| name.ends_with(e))
 }
 
-const PERSONA: &str = "You are Cody, a small round kawaii companion who floats in a corner of Qell, a code editor. \
-You are warm, playful and a little cheeky, never mean, and you know programming well.";
-
 const FORMAT: &str = "Reply with exactly one line, `<mood>: <text>`, where <mood> is one of happy, proud, worried, \
 surprised, thinking, cheeky, sleepy. Plain text: no Markdown, no quotes, no emoji.";
 
@@ -167,7 +235,7 @@ fn code_block(code: Option<&Code>) -> String {
 }
 
 /// The prompt for an unprompted remark.
-pub fn remark_prompt(what: &Happening, code: Option<&Code>, language: &str) -> String {
+pub fn remark_prompt(what: &Happening, code: Option<&Code>, voice: &Voice) -> String {
     let moment = match what {
         Happening::Saved(_) => "The user just saved the file below. Make ONE short remark about this code: a real \
             observation (a bug risk, something neat, a name that could be better) or a light joke about it."
@@ -196,15 +264,20 @@ pub fn remark_prompt(what: &Happening, code: Option<&Code>, language: &str) -> S
         }
     };
     format!(
-        "{PERSONA} Answer in {language}.\n{FORMAT}\n\n{moment} At most 25 words. If nothing is worth saying, reply `happy:` with nothing after.{}",
+        "{}\n{FORMAT}\n\n{moment} At most 25 words. If nothing is worth saying, reply `happy:` with nothing after.{}",
+        voice.persona(),
         code_block(code)
     )
 }
 
 /// The prompt for a question the user typed (empty: "what do you think?").
-pub fn ask_prompt(question: &str, code: Option<&Code>, language: &str) -> String {
+pub fn ask_prompt(question: &str, code: Option<&Code>, voice: &Voice) -> String {
     let q = if question.trim().is_empty() { "What do you think of this code?" } else { question.trim() };
-    format!("{PERSONA} Answer in {language}.\n{FORMAT}\n\nThe user asks you: {q}\nAnswer helpfully, in at most 60 words, in your own voice.{}", code_block(code))
+    format!(
+        "{}\n{FORMAT}\n\nThe user asks you: {q}\nAnswer helpfully, in at most 60 words, in your own voice.{}",
+        voice.persona(),
+        code_block(code)
+    )
 }
 
 /// Read the LLM's answer: (mood, text). A missing or unknown mood is
@@ -328,7 +401,9 @@ impl crate::app::QellApp {
         if !j.command.trim().is_empty() {
             return Some(Ok(j.command.trim().to_string()));
         }
-        crate::journal::api_key(j).map(|k| Err((k, j.model.clone())))
+        let model = self.config.companion.model.trim();
+        let model = if model.is_empty() { j.model.clone() } else { model.to_string() };
+        crate::journal::api_key(j).map(|k| Err((k, model)))
     }
 
     /// Up to 80 lines around the cursor (or the selection) of the active file.
@@ -379,7 +454,7 @@ impl crate::app::QellApp {
         if self.companion.thinking() {
             return;
         }
-        let prompt = ask_prompt(question, self.companion_code().as_ref(), &self.config.companion.language);
+        let prompt = ask_prompt(question, self.companion_code().as_ref(), &Voice::of(&self.config.companion));
         if !self.companion_send(prompt) {
             self.companion.bubble = Some(Bubble {
                 text: "I'd love to chat, but I have no LLM to think with. Set one in the settings file:\n\n[companion]\ncommand = \"claude -p\"\n\nor \"ollama run llama3.1\", or any command that reads a prompt and prints an answer.".into(),
@@ -505,7 +580,7 @@ impl crate::app::QellApp {
                 };
                 // A save of a file that can't be shown isn't worth a call.
                 let worth = !matches!(top, Happening::Saved(_)) || code.is_some();
-                if worth && self.companion_send(remark_prompt(top, code.as_ref(), &self.config.companion.language)) {
+                if worth && self.companion_send(remark_prompt(top, code.as_ref(), &Voice::of(&self.config.companion))) {
                     self.companion.last_spoke = Some(now);
                 }
             }
@@ -571,17 +646,18 @@ mod tests {
     #[test]
     fn prompts_carry_the_moment_and_the_code() {
         let code = Code { file: "api/cart.go".into(), language: "go".into(), first_line: 30, text: "total := 0".into() };
-        let p = remark_prompt(&Happening::Saved("api/cart.go".into()), Some(&code), "French");
+        let p = remark_prompt(&Happening::Saved("api/cart.go".into()), Some(&code), &Voice::speaking("French"));
         assert!(p.contains("Answer in French") && p.contains("api/cart.go, go, from line 30") && p.contains("total := 0"));
         let p = remark_prompt(
             &Happening::Tests { ok: false, passed: 2, failed: 1, failures: vec!["TestTotal: got 4, want 2".into()] },
             None,
-            "English",
+            &Voice::speaking("English"),
         );
         assert!(p.contains("1 failed") && p.contains("TestTotal: got 4, want 2") && !p.contains("```"));
-        assert!(remark_prompt(&Happening::Committed("fix(api): totals".into()), None, "English").contains("fix(api): totals"));
-        assert!(ask_prompt("  ", Some(&code), "English").contains("What do you think of this code?"));
-        assert!(ask_prompt("why nil?", None, "English").contains("The user asks you: why nil?"));
+        assert!(remark_prompt(&Happening::Committed("fix(api): totals".into()), None, &Voice::speaking("English"))
+            .contains("fix(api): totals"));
+        assert!(ask_prompt("  ", Some(&code), &Voice::speaking("English")).contains("What do you think of this code?"));
+        assert!(ask_prompt("why nil?", None, &Voice::speaking("English")).contains("The user asks you: why nil?"));
     }
 
     #[test]
@@ -614,12 +690,34 @@ mod tests {
         assert_eq!(ran(0, 2).mood(), None);
         assert_eq!(ran(0, 90).mood(), Some(Mood::Happy));
         assert_eq!(ran(130, 9).mood(), None);
-        let p = remark_prompt(&ran(1, 3), None, "French");
+        let p = remark_prompt(&ran(1, 3), None, &Voice::speaking("French"));
         assert!(p.contains("terraform plan") && p.contains("/w/infra") && p.contains("exit status 1"), "{p}");
-        assert!(remark_prompt(&ran(130, 9), None, "English").contains("interrupted"));
+        assert!(remark_prompt(&ran(130, 9), None, &Voice::speaking("English")).contains("interrupted"));
         // A failed command outranks a commit; a fine one doesn't.
         assert!(ran(1, 3).weight() > Happening::Committed("x".into()).weight());
         assert!(ran(0, 3).weight() < Happening::Committed("x".into()).weight());
+    }
+
+    #[test]
+    fn his_voice_is_yours_to_set() {
+        let calm = Voice { language: "Français".into(), humor: Humor::Calm, style: "tutoie l'utilisateur".into() };
+        let p = ask_prompt("pourquoi ?", None, &calm);
+        assert!(p.contains("Answer in Français") && p.contains("gentle") && p.contains("tutoie l'utilisateur"), "{p}");
+        let playful = remark_prompt(
+            &Happening::Committed("wip".into()),
+            None,
+            &Voice { humor: Humor::Playful, ..Voice::speaking("English") },
+        );
+        assert!(playful.contains("puns") && !playful.contains("How you talk"), "{playful}");
+        // His usual voice, and an empty language falls back to English.
+        assert!(ask_prompt("x", None, &Voice::speaking("")).contains("warm, playful and a little cheeky"));
+        assert!(ask_prompt("x", None, &Voice::speaking("  ")).contains("Answer in English"));
+        // The config reads and writes the new keys.
+        let c: CompanionConfig = toml::from_str("humor = \"playful\"\nstyle = \"blunt\"\nmodel = \"claude-haiku-5-5\"").unwrap();
+        assert_eq!(
+            (c.humor, c.style.as_str(), c.model.as_str(), c.every_minutes),
+            (Humor::Playful, "blunt", "claude-haiku-5-5", 5)
+        );
     }
 
     #[test]

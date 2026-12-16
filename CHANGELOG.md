@@ -5,6 +5,14 @@ All notable changes to Qell. Versions follow [Semantic Versioning](https://semve
 
 ## [Unreleased]
 
+### Added
+
+- **Cody in Settings**, with a personality to set: his language (pick one
+  or type any), his humour (*Calm*, *Balanced* as before, *Playful*), a
+  free *Style* line ("blunt", "tutoie-moi"…), how often he speaks, and
+  the LLM command and model he talks through (`[companion] humor`,
+  `style`, `model`).
+
 ### Removed
 
 - **Problem messages written at the end of their line**: while typing,

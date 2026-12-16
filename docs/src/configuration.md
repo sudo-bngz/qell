@@ -166,6 +166,9 @@ enabled = false             # show Cody
 quiet = false               # true: he speaks only when asked
 every_minutes = 5           # at most one unprompted remark in this long
 command = ""                # the LLM command; empty: the daily log's
-language = "English"
+model = ""                  # the model with the daily log's API key; empty: its own
+language = "English"        # any: "Français", "Español"…
+humor = "balanced"          # "calm", "balanced" or "playful"
+style = ""                  # how he talks, in your words
 commands = true             # remarks on terminal commands too
 ```
